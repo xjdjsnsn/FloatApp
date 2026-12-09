@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -26,6 +27,7 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var roomInput: EditText
     private var retryCount = 0
 
     private val overlayLauncher = registerForActivityResult(
@@ -48,6 +50,34 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(progress)
 
+        // 房间号输入条：第一次输完点“进入房间”就记住，下次打开直接进这个房间
+        val roomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(16, 12, 16, 12)
+}
+        roomInput = EditText(this).apply {
+            hint = "输入房间号"
+            inputType = InputType.TYPE_CLASS_TEXT
+            setText(FloatService.getRoom(this@MainActivity))
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+}
+        roomBar.addView(roomInput)
+        val enterBtn = Button(this).apply {
+            text = "进入房间"
+            setOnClickListener {
+                val room = roomInput.text.toString().trim()
+                if (room.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "先输入房间号", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+}
+                FloatService.saveRoom(this@MainActivity, room)
+                webView.loadUrl(FloatService.roomUrl(this@MainActivity))
+                Toast.makeText(this@MainActivity, "已记住房间号 $room", Toast.LENGTH_SHORT).show()
+}
+}
+        roomBar.addView(enterBtn)
+        root.addView(roomBar)
+
         val frame = FrameLayout(this)
 
         webView = WebView(this).apply {
@@ -61,6 +91,9 @@ class MainActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 cacheMode = WebSettings.LOAD_DEFAULT
                 mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
             }
 
             webViewClient = object : WebViewClient() {
@@ -69,7 +102,8 @@ class MainActivity : AppCompatActivity() {
                     retryCount = 0
                     if (FloatService.ENABLE_WS_WATCHDOG && url?.startsWith("http") == true) {
                         view?.evaluateJavascript(WS_WATCHDOG_JS, null)
-                    }
+        }
+                    FloatService.roomAutofillJs(this@MainActivity)?.let { view?.evaluateJavascript(it, null)}
                 }
 
                 override fun onReceivedError(
@@ -118,7 +152,7 @@ class MainActivity : AppCompatActivity() {
         FloatService.instance?.onAppForeground()
         val u = webView.url
         if (u == null || u == "about:blank") {
-            webView.loadUrl(FloatService.URL)
+            webView.loadUrl(FloatService.roomUrl(this))
         }
     }
 
