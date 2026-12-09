@@ -1,0 +1,189 @@
+package com.example.floatapp
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private var retryCount = 0
+
+    private val overlayLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Settings.canDrawOverlays(this)) startFloatService()
+        else Toast.makeText(this, "未授予悬浮窗权限", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, 4)
+            progressDrawable = ContextCompat.getDrawable(this@MainActivity, R.drawable.progress_bar)
+        }
+        root.addView(progress)
+
+        val frame = FrameLayout(this)
+
+        webView = WebView(this).apply {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            setKeepScreenOn(true)
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                mediaPlaybackRequiresUserGesture = false
+                cacheMode = WebSettings.LOAD_DEFAULT
+                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            }
+
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    retryCount = 0
+                    if (FloatService.ENABLE_WS_WATCHDOG && url?.startsWith("http") == true) {
+                        view?.evaluateJavascript(WS_WATCHDOG_JS, null)
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?, request: WebResourceRequest?, error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame != true) return
+                    if (retryCount >= 3) {
+                        Toast.makeText(this@MainActivity, "多次加载失败，请检查网络", Toast.LENGTH_LONG).show()
+                        return
+                    }
+                    retryCount++
+                    view?.postDelayed({ view.reload() }, 1500)
+                }
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(v: WebView?, newProgress: Int) {
+                    if (newProgress >= 100) progress.visibility = View.GONE
+                    else {
+                        progress.visibility = View.VISIBLE
+                        progress.progress = newProgress
+                    }
+                }
+            }
+        }
+        frame.addView(webView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val btn = Button(this).apply {
+            text = "开启悬浮窗"
+            setOnClickListener { requestOverlayAndStart() }
+        }
+        val lp = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            marginEnd = 24
+            marginBottom = 64
+        }
+        frame.addView(btn, lp)
+
+        setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FloatService.isAppForeground = true
+        FloatService.instance?.onAppForeground()
+        val u = webView.url
+        if (u == null || u == "about:blank") {
+            webView.loadUrl(FloatService.URL)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        webView.loadUrl("about:blank")
+        FloatService.isAppForeground = false
+        FloatService.instance?.onAppBackground()
+    }
+
+    private fun requestOverlayAndStart() {
+        if (Settings.canDrawOverlays(this)) startFloatService()
+        else overlayLauncher.launch(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+        )
+    }
+
+    private fun startFloatService() {
+        ContextCompat.startForegroundService(this, Intent(this, FloatService::class.java))
+        Toast.makeText(this, "悬浮窗已开启，可返回桌面查看", Toast.LENGTH_SHORT).show()
+        moveTaskToBack(true)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
+        else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.destroy()
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        const val WS_WATCHDOG_JS = """
+            (function() {
+                if (window.__wsWatchdog) return;
+                window.__wsWatchdog = true;
+                var NativeWS = window.WebSocket;
+                var lastOpen = 0;
+                var reloading = false;
+                window.WebSocket = function(url, protocols) {
+                    var ws = protocols ? new NativeWS(url, protocols) : new NativeWS(url);
+                    ws.addEventListener('open', function() { lastOpen = Date.now(); });
+                    ws.addEventListener('close', function() {
+                        if (reloading) return;
+                        setTimeout(function() {
+                            if (reloading) return;
+                            if (Date.now() - lastOpen < 2000) return;
+                            reloading = true;
+                            location.reload();
+                        }, 1500);
+                    });
+                    return ws;
+                };
+                window.WebSocket.prototype = NativeWS.prototype;
+                window.WebSocket.CONNECTING = 0;
+                window.WebSocket.OPEN = 1;
+                window.WebSocket.CLOSING = 2;
+                window.WebSocket.CLOSED = 3;
+            })();
+        """
+    }
+}
