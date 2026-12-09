@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:inset="7dp">
+    android:inset="5dp">
     <shape android:shape="oval">
-        <solid android:color="#66222222" />
+        <solid android:color="#CC3B7BFF" />
     </shape>
 </inset>
