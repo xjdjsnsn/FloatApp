@@ -65,29 +65,29 @@
 
     <View
         android:id="@+id/handle_tl"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_gravity="top|start"
         android:background="@drawable/resize_handle" />
 
     <View
         android:id="@+id/handle_tr"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_gravity="top|end"
         android:background="@drawable/resize_handle" />
 
     <View
         android:id="@+id/handle_bl"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_gravity="bottom|start"
         android:background="@drawable/resize_handle" />
 
     <View
         android:id="@+id/handle_br"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_gravity="bottom|end"
         android:background="@drawable/resize_handle" />
-</FrameLayout>
+</FrameLayt>
