@@ -5,7 +5,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -39,7 +41,52 @@ class FloatService : Service() {
 
     companion object {
         const val URL = "http://43.248.185.111:9465/"
+        const val BASE_URL = "http://43.248.185.111:9465/"
         const val ENABLE_WS_WATCHDOG = true
+
+        // 房间号：存在 SharedPreferences 里，App 重启、悬浮窗都共用同一个
+        private const val PREFS_NAME = "float_app_prefs"
+        private const val KEY_ROOM = "room_no"
+
+        fun getRoom(context: Context): String {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ROOM, "")?.trim().orEmpty()
+        }
+
+        fun saveRoom(context: Context, room: String) {
+            val clean = room.trim().filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_ROOM, clean).apply()
+        }
+
+        // 有房间号就带 ?room=xxx 打开，没填就打开首页让用户在网页里输
+        fun roomUrl(context: Context): String {
+            val room = getRoom(context)
+            return if (room.isEmpty()) BASE_URL
+            else BASE_URL + "?room=" + Uri.encode(room)
+        }
+
+        // 兜底：如果网站不支持 ?room= 参数、还是在网页里要输，
+        // 页面加载完自动把保存的房间号填进输入框并点进入/加入
+        fun roomAutofillJs(context: Context): String? {
+            val room = getRoom(context).replace("'", "").replace("\\", "")
+            if (room.isEmpty()) return null
+            return "(function(room){try{" +
+                "var inputs=document.querySelectorAll('input');" +
+                "for(var i=0;i<inputs.length;i++){" +
+                "var el=inputs[i];" +
+                "var hay=((el.id||'')+' '+(el.name||'')+' '+(el.placeholder||'')+' '+(el.type||'')).toLowerCase();" +
+                "if(hay.indexOf('room')>=0||hay.indexOf('房间')>=0||el.type==='number'||(inputs.length===1&&(el.type==='text'||el.type==='')) ){" +
+                "if(el.value===room) return;" +
+                "var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;" +
+                "setter.call(el,room);" +
+                "el.dispatchEvent(new Event('input',{bubbles:true}));" +
+                "el.dispatchEvent(new Event('change',{bubbles:true}));" +
+                "setTimeout(function(){var btns=document.querySelectorAll('button');" +
+                "for(var j=0;j<btns.length;j++){var t=btns[j].innerText||btns[j].textContent||'';" +
+                "if(/进入|加入|开始|连接|确定|join|enter|start|connect/i.test(t)){btns[j].click();break;}}},300);" +
+                "break;}} }catch(e){} })('$room');"
+        }
         @Volatile var isAppForeground = false
         var instance: FloatService? = null
 
@@ -142,7 +189,6 @@ class FloatService : Service() {
             .setOngoing(true)
             .build()
     }
-
     private fun showBall() {
         if (ballView != null || isAppForeground) return
         val dm = resources.displayMetrics
@@ -194,7 +240,7 @@ class FloatService : Service() {
         if (panelView?.parent == null) {
             wm.addView(panelView, panelParams)
             if (webViewNeedsReload) {
-                webView?.loadUrl(URL)
+                webView?.loadUrl(roomUrl(this))
                 webViewNeedsReload = false
             }
         }
@@ -207,6 +253,7 @@ class FloatService : Service() {
         progressBar = view.findViewById(R.id.progress)
 
         if (webView == null) {
+            val startUrl = roomUrl(this)
             webView = WebView(applicationContext).apply {
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 setKeepScreenOn(true)
@@ -218,6 +265,10 @@ class FloatService : Service() {
                     mediaPlaybackRequiresUserGesture = false
                     cacheMode = WebSettings.LOAD_DEFAULT
                     mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    // 内容本身也能缩放：双指捏合放大/缩小网页
+                    setSupportZoom(true)
+                    builtInZoomControls = true
+                    displayZoomControls = false
                 }
 
                 webViewClient = object : WebViewClient() {
@@ -227,6 +278,7 @@ class FloatService : Service() {
                         if (ENABLE_WS_WATCHDOG && url?.startsWith("http") == true) {
                             v?.evaluateJavascript(MainActivity.WS_WATCHDOG_JS, null)
                         }
+                        roomAutofillJs(this@FloatService)?.let { v?.evaluateJavascript(it, null) }
                     }
 
                     override fun onReceivedError(
@@ -252,7 +304,7 @@ class FloatService : Service() {
                     }
                 }
 
-                loadUrl(URL)
+                loadUrl(startUrl)
                 webViewNeedsReload = false
             }
         }
@@ -276,7 +328,6 @@ class FloatService : Service() {
 
         return view
     }
-
     private fun collapse() {
         panelAnimator?.cancel()
         isMaximized = false
@@ -311,6 +362,29 @@ class FloatService : Service() {
         }
     }
 
+    // 长按菜单里一键改窗口大小：小 60% / 中 85% / 大 95% / 全屏
+    private fun setPanelSize(wRatio: Float, hRatio: Float) {
+        val panel = panelView ?: return
+        val params = panelParams ?: return
+        val dm = resources.displayMetrics
+        val top = statusBarHeight()
+        val bottom = dm.heightPixels - navBarHeight()
+        val availH = (bottom - top).coerceAtLeast(dp(MIN_PANEL_H_DP))
+        if (wRatio >= 1f && hRatio >= 1f) {
+            if (!isMaximized) savedPanelBounds = Rect(params.x, params.y, params.x + params.width, params.y + params.height)
+            isMaximized = true
+            params.x = 0; params.y = top
+            params.width = dm.widthPixels; params.height = availH
+        } else {
+            isMaximized = false
+            params.width = (dm.widthPixels * wRatio).toInt().coerceAtLeast(dp(MIN_PANEL_W_DP))
+            params.height = (availH * hRatio).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
+            params.x = (dm.widthPixels - params.width) / 2
+            params.y = top + (availH - params.height) / 2
+        }
+        runCatching { wm.updateViewLayout(panel, params) }
+    }
+
     private fun showMenu() {
         if (menuView != null) return
         val mask = View(this).apply {
@@ -332,11 +406,15 @@ class FloatService : Service() {
             setBackgroundResource(R.drawable.bg_panel)
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
-        menu.addView(menuItem("刷新网页") { hideMenu(); webView?.loadUrl(URL) })
+        menu.addView(menuItem("刷新网页") { hideMenu(); webView?.loadUrl(roomUrl(this)) })
+        menu.addView(menuItem("窗口：小") { hideMenu(); setPanelSize(0.6f, 0.55f) })
+        menu.addView(menuItem("窗口：中") { hideMenu(); setPanelSize(0.85f, 0.75f) })
+        menu.addView(menuItem("窗口：大") { hideMenu(); setPanelSize(0.95f, 0.9f) })
+        menu.addView(menuItem("窗口：全屏") { hideMenu(); setPanelSize(1f, 1f) })
         menu.addView(menuItem("关闭悬浮窗") { hideMenu(); stopSelf() })
 
         wm.addView(menu, WindowManager.LayoutParams(
-            dp(160), WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(180), WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER })
@@ -359,7 +437,6 @@ class FloatService : Service() {
             setBackgroundResource(android.R.drawable.list_selector_background)
             setOnClickListener { onClick() }
         }
-
     private fun overlayType(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -404,10 +481,9 @@ class FloatService : Service() {
 
     private fun onBallDoubleClick() {
         if (isAppForeground) return
-        webView?.loadUrl(URL)
+        webView?.loadUrl(roomUrl(this))
         Toast.makeText(this, "已刷新", Toast.LENGTH_SHORT).show()
     }
-
     private inner class BallTouchListener(
         private val view: View,
         private val params: WindowManager.LayoutParams
