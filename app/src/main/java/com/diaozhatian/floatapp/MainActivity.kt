@@ -163,7 +163,7 @@ class MainActivity : AppCompatActivity() {
         val lp = FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.END
             marginEnd = 24
-            marginBottom = 64
+            bottomMargin = 64
         }
         frame.addView(btn, lp)
 
