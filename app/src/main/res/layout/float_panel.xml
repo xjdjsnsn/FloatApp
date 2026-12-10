@@ -90,4 +90,4 @@
         android:layout_height="36dp"
         android:layout_gravity="bottom|end"
         android:background="@drawable/resize_handle" />
-</FrameLayt>
+</FrameLayout>
