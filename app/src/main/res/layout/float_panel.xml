@@ -43,7 +43,8 @@
                 android:src="@android:drawable/ic_menu_revert"
                 android:contentDescription="收起" />
 
-            <ImageButton
+            
+<ImageButton
                 android:id="@+id/btn_close"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
@@ -75,7 +76,7 @@
                 <TextView
                     android:layout_width="64dp"
                     android:layout_height="wrap_content"
-                    android:text="内容大小"
+                    android:text="方块大小"
                     android:textColor="#333333"
                     android:textSize="13sp" />
 
@@ -105,7 +106,7 @@
                 <TextView
                     android:layout_width="64dp"
                     android:layout_height="wrap_content"
-                    android:text="透明度"
+                    android:text="方块透明度"
                     android:textColor="#333333"
                     android:textSize="13sp" />
 
@@ -126,15 +127,31 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <TextView
+                        <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/btn_only_map"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:padding="6dp"
+                    android:text="只看方块：开"
+                    android:textColor="#007AFF"
+                    android:textSize="13sp" />
+
+<TextView
                 android:id="@+id/btn_reset_content"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="end"
                 android:padding="6dp"
                 android:text="恢复默认"
                 android:textColor="#007AFF"
                 android:textSize="13sp" />
+                        </LinearLayout>
         </LinearLayout>
 
         <ProgressBar
@@ -182,4 +199,18 @@
         android:layout_height="36dp"
         android:layout_gravity="bottom|end"
         android:background="@drawable/resize_handle" />
+
+    <!-- 方块右下角的调节入口：点它就弹出方块大小/透明度，调节条就显示在方块里面 -->
+    <ImageButton
+        android:id="@+id/btn_adjust_corner"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="10dp"
+        android:layout_marginBottom="10dp"
+        android:alpha="0.75"
+        android:background="@drawable/bg_ball"
+        android:padding="6dp"
+        android:src="@android:drawable/ic_menu_preferences"
+        android:contentDescription="点方块右下角，调大小和透明度" />
 </FrameLayout>
