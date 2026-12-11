@@ -300,7 +300,10 @@ class FloatService : Service() {
     }
 
     // 只调悬浮窗里面的那个正方形地图，不动外面窗口本身
-    // 方块大小 10%-100%：100% 时方块占满悬浮窗，50% 时只有一半大；方块透明度 30%-100%
+    // 方块大小 10%-100%：100% 时方块占满悬浮窗，50% 时只有一半大，方块里面的内容
+    // 也跟着一起缩放（transform scale + zoom），不是只缩外框、里面内容不变；
+    // 方块透明度 30%-100%：透明度也是下在方块本身上的，里面的内容跟着一起变透明，
+    // 方块外面的底和它父级的底都改成透明，不然半透明时周围还是白的。
     // 找方块的方法：先找最大的正方形 canvas（地图一般是 canvas 画的），没有就找
     // id/class 带 map 的元素，再没有就找最大的正方形 img/svg。地图是 WebSocket 连上、
     // 晚一点才画出来的，所以这段 JS 会每 800ms 重试一次、持续约 10 秒；找不到就显示整页。
@@ -348,7 +351,8 @@ class FloatService : Service() {
         val alpha = getContentAlpha(this)
         val onlyMap = getOnlyMap(this)
         // 面板和容器：只看方块时底全透明，不然方块周围还是白的；看整页时恢复白底
-        val panelRoot = panelView?.findViewById<View>(R.id.panel_root)
+        // v1.6：panel_root 就是悬浮窗根布局本身，不再有内层白底 LinearLayout
+        val panelRoot = panelView
         if (onlyMap) {
             wv.alpha = 1f
             wv.setBackgroundColor(Color.TRANSPARENT)
@@ -377,7 +381,6 @@ class FloatService : Service() {
 
     private fun createPanel(params: WindowManager.LayoutParams): View {
         val view = LayoutInflater.from(this).inflate(R.layout.float_panel, null)
-        val titleBar = view.findViewById<View>(R.id.title_bar)
         webContainer = view.findViewById<FrameLayout>(R.id.web_container)
         val webContainerView = webContainer!!
         progressBar = view.findViewById(R.id.progress)
@@ -454,77 +457,115 @@ class FloatService : Service() {
             )
         )
 
-        view.findViewById<View>(R.id.btn_collapse).setOnClickListener { collapse() }
-        view.findViewById<View>(R.id.btn_close).setOnClickListener { stopSelf() }
-        titleBar.setOnTouchListener(PanelDragListener(view, params))
+        // v1.6：悬浮窗里只留方块，没有标题栏、没有四角手柄、没有滑条、没有菜单界面
+        // 移动方块就拖顶部那条几乎看不见的拖动条
+        view.findViewById<View>(R.id.drag_strip).setOnTouchListener(PanelDragListener(view, params))
 
-        setupResize(view, view.findViewById(R.id.handle_tl), params, CORNER_TL)
-        setupResize(view, view.findViewById(R.id.handle_tr), params, CORNER_TR)
-        setupResize(view, view.findViewById(R.id.handle_bl), params, CORNER_BL)
-        setupResize(view, view.findViewById(R.id.handle_br), params, CORNER_BR)
-
-        // 内容调节条：默认藏在方块里，点方块右下角那个小齿轮（网页里的或面板右下角的）
-        // 就弹出来，拖动滑条实时生效并记住
-        val adjustBar = view.findViewById<View>(R.id.adjust_bar)
-        adjustBarView = adjustBar
-        val seekScale = view.findViewById<SeekBar>(R.id.seek_scale)
-        val txtScale = view.findViewById<TextView>(R.id.txt_scale)
-        val seekAlpha = view.findViewById<SeekBar>(R.id.seek_alpha)
-        val txtAlpha = view.findViewById<TextView>(R.id.txt_alpha)
-        val txtOnlyMap = view.findViewById<TextView>(R.id.btn_only_map)
-        fun toggleAdjustBar() {
-            adjustBar.visibility = if (adjustBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        // 右下角两个小图标：左调大小、右调透明度。平时藏着不显现，点一下方块才显现，
+        // 长按住其中一个图标上下拖就能调它的功能，不跳另外界面；松手自动保存，
+        // 下次打开直接就是这个大小和透明度（存在 SharedPreferences 里，开窗时读出来）
+        val hint = view.findViewById<TextView>(R.id.txt_gesture_hint)
+        val hideHint = Runnable { hint.visibility = View.GONE }
+        fun showHint(text: String) {
+            hint.text = text
+            hint.visibility = View.VISIBLE
+            hint.removeCallbacks(hideHint)
+            hint.postDelayed(hideHint, 900)
         }
-        fun refreshOnlyMapText() {
-            txtOnlyMap.text = if (getOnlyMap(this)) "只看方块：开" else "只看方块：关"
+        var liveScale = getContentScale(this)
+        var liveAlpha = getContentAlpha(this)
+        fun applyLive() {
+            webView?.evaluateJavascript(isolateMapJs(liveScale, liveAlpha), null)
         }
-        refreshOnlyMapText()
-        seekScale.progress = getContentScale(this) - 10
-        txtScale.text = "${getContentScale(this)}%"
-        seekAlpha.progress = getContentAlpha(this) - 30
-        txtAlpha.text = "${getContentAlpha(this)}%"
-        view.findViewById<View>(R.id.btn_adjust).setOnClickListener { toggleAdjustBar() }
-        view.findViewById<View>(R.id.btn_adjust_corner).setOnClickListener { toggleAdjustBar() }
-        txtOnlyMap.setOnClickListener {
-            val only = !getOnlyMap(this)
-            saveOnlyMap(this, only)
-            refreshOnlyMapText()
-            if (!only) {
-                // 关掉只看方块：整页恢复出来，重新加载
-                webView?.loadUrl(roomUrl(this))
-            } else {
-                applyContentSettings()
+        val sizeIcon = view.findViewById<View>(R.id.btn_size_icon)
+        val alphaIcon = view.findViewById<View>(R.id.btn_alpha_icon)
+        adjustBarView = sizeIcon
+        val hideIcons = Runnable {
+            sizeIcon.visibility = View.GONE
+            alphaIcon.visibility = View.GONE
+        }
+        fun showIcons() {
+            sizeIcon.visibility = View.VISIBLE
+            alphaIcon.visibility = View.VISIBLE
+            sizeIcon.removeCallbacks(hideIcons)
+            sizeIcon.postDelayed(hideIcons, 3000)
+        }
+        fun hideIconsNow() {
+            sizeIcon.removeCallbacks(hideIcons)
+            hideIcons.run()
+        }
+        // 点一下方块，两个小图标才显现；再点一下就藏起来
+        var squareDownTime = 0L; var squareDownY = 0f; var squareMoved = false
+        val tapCatcher = view.findViewById<View>(R.id.tap_catcher)
+        tapCatcher.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    squareDownTime = SystemClock.uptimeMillis()
+                    squareDownY = event.y; squareMoved = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(event.y - squareDownY) > 12f) squareMoved = true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!squareMoved && SystemClock.uptimeMillis() - squareDownTime < 300) {
+                        if (sizeIcon.visibility == View.VISIBLE) hideIconsNow() else showIcons()
+                    }
+                }
+            }
+            true
+        }
+        // 长按住图标上下拖：上拖变大/变清楚，下拖变小/变透明，拖 100px 大约变 20%
+        // 只是点一下图标（没长按）就闪一句怎么用
+        fun bindIcon(icon: View, isSize: Boolean) {
+            var iconDownY = 0f; var iconStartValue = 0; var longPressed = false
+            val enterAdjust = Runnable {
+                longPressed = true
+                icon.alpha = 1f
+                showHint(if (isSize) "方块大小 $liveScale%（上下拖）" else "方块透明度 $liveAlpha%（上下拖）")
+            }
+            icon.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sizeIcon.removeCallbacks(hideIcons)
+                        iconDownY = event.y
+                        iconStartValue = if (isSize) liveScale else liveAlpha
+                        longPressed = false
+                        icon.removeCallbacks(enterAdjust)
+                        icon.postDelayed(enterAdjust, 350)
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (longPressed) {
+                            val delta = ((iconDownY - event.y) * 0.2f).toInt()
+                            if (isSize) {
+                                liveScale = (iconStartValue + delta).coerceIn(10, 100)
+                                showHint("方块大小 $liveScale%")
+                            } else {
+                                liveAlpha = (iconStartValue + delta).coerceIn(30, 100)
+                                showHint("方块透明度 $liveAlpha%")
+                            }
+                            applyLive()
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        icon.removeCallbacks(enterAdjust)
+                        icon.alpha = 0.85f
+                        if (longPressed) {
+                            // 设置完自动保存，下次打开直接就是这个界面
+                            saveContentScale(this@FloatService, liveScale)
+                            saveContentAlpha(this@FloatService, liveAlpha)
+                            applyContentSettings()
+                            showIcons()
+                        } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                            showHint(if (isSize) "长按住这个图标，上下拖调大小" else "长按住这个图标，上下拖调透明度")
+                            showIcons()
+                        }
+                    }
+                }
+                true
             }
         }
-        seekScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                val scale = (p + 10).coerceIn(10, 100)
-                saveContentScale(this@FloatService, scale)
-                txtScale.text = "$scale%"
-                applyContentSettings()
-            }
-            override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
-        })
-        seekAlpha.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                val alpha = (p + 30).coerceIn(30, 100)
-                saveContentAlpha(this@FloatService, alpha)
-                txtAlpha.text = "$alpha%"
-                applyContentSettings()
-            }
-            override fun onStartTrackingTouch(s: SeekBar?) {}
-            override fun onStopTrackingTouch(s: SeekBar?) {}
-        })
-        view.findViewById<View>(R.id.btn_reset_content).setOnClickListener {
-            saveContentScale(this, 100); saveContentAlpha(this, 100)
-            seekScale.progress = 90; txtScale.text = "100%"
-            seekAlpha.progress = 70; txtAlpha.text = "100%"
-            applyContentSettings()
-            Toast.makeText(this, "已恢复默认：大小100%，不透明", Toast.LENGTH_SHORT).show()
-        }
+        bindIcon(sizeIcon, true)
+        bindIcon(alphaIcon, false)
         applyContentSettings()
 
         return view
