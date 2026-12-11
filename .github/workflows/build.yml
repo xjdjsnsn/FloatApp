@@ -17,18 +17,18 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-     # ubuntu-latest already includes the Android SDK
-     
+      # ubuntu-latest 自带 Android SDK，不再用 setup-android 装已被废弃的 tools 包
+      # （之前 15 次构建全卡在这里，代码根本没参与编译）
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: 8.2
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build Release APK
+        run: gradle assembleRelease --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: float-app-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: float-app-release
+          path: app/build/outputs/apk/release/*.apk
