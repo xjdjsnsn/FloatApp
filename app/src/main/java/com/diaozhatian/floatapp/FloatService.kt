@@ -24,6 +24,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -52,6 +53,18 @@ class FloatService : Service() {
         // 悬浮窗里面的内容设置：大小 10%-100%，透明度 30%-100%，重启也记住
         private const val KEY_CONTENT_SCALE = "content_scale"
         private const val KEY_CONTENT_ALPHA = "content_alpha"
+        // 只看方块：默认开，只显示网页里那个正方形地图，房间号输入、白底等其他东西都藏起来
+        private const val KEY_ONLY_MAP = "only_map"
+
+        fun getOnlyMap(context: Context): Boolean {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ONLY_MAP, true)
+        }
+
+        fun saveOnlyMap(context: Context, only: Boolean) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_ONLY_MAP, only).apply()
+        }
 
         fun getContentScale(context: Context): Int {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -151,6 +164,18 @@ class FloatService : Service() {
 
     private var menuMask: View? = null
     private var menuView: View? = null
+    private var adjustBarView: View? = null
+
+    // 网页里方块右下角那个小按钮点一下，就调起原生调节条
+    private inner class AdjustBridge {
+        @JavascriptInterface
+        fun toggleAdjust() {
+            handler.post {
+                val bar = adjustBarView ?: return@post
+                bar.visibility = if (bar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+    }
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -161,7 +186,8 @@ class FloatService : Service() {
         instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundSafe()
-        if (!isAppForeground) showBall()
+        // 不要悬浮球：一点“开启悬浮窗”就直接只显示那个正方形
+        if (!isAppForeground) expand()
     }
 
     override fun onDestroy() {
@@ -189,8 +215,8 @@ class FloatService : Service() {
     }
 
     fun onAppBackground() {
-        if (ballView == null && panelView?.parent == null && !isAppForeground) {
-            showBall()
+        if (panelView?.parent == null && !isAppForeground) {
+            expand()
         }
     }
 
@@ -210,7 +236,7 @@ class FloatService : Service() {
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("悬浮窗运行中")
-            .setContentText("单击展开 / 双击刷新 / 长按菜单")
+            .setContentText("只显示地图方块，点方块右下角调大小和透明度")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
@@ -273,27 +299,80 @@ class FloatService : Service() {
         }
     }
 
-    // 只调悬浮窗里面的网页内容，不动外面窗口本身的大小和位置
-    // 大小：文字缩放 + 页面整体 zoom，10%-100%；透明度：WebView 整体 alpha，30%-100%
+    // 只调悬浮窗里面的那个正方形地图，不动外面窗口本身
+    // 方块大小 10%-100%：100% 时方块占满悬浮窗，50% 时只有一半大；方块透明度 30%-100%
+    // 找方块的方法：先找最大的正方形 canvas（地图一般是 canvas 画的），没有就找
+    // id/class 带 map 的元素，再没有就找最大的正方形 img/svg。地图是 WebSocket 连上、
+    // 晚一点才画出来的，所以这段 JS 会每 800ms 重试一次、持续约 10 秒；找不到就显示整页。
+    private fun isolateMapJs(scale: Int, alpha: Int): String {
+        return "(function(scale,alpha){try{" +
+            "function findMap(){var best=null,bestArea=0;" +
+            "var cands=document.querySelectorAll('canvas,img,svg,[id*=map],[class*=map]');" +
+            "for(var i=0;i<cands.length;i++){var el=cands[i];var r=el.getBoundingClientRect();" +
+            "if(r.width<120||r.height<120)continue;" +
+            "var ratio=r.width/r.height;if(ratio<0.7||ratio>1.4)continue;" +
+            "var area=r.width*r.height;if(area>bestArea){bestArea=area;best=el;}}" +
+            "if(best)return best;" +
+            "var cs=document.querySelectorAll('canvas');" +
+            "for(var j=0;j<cs.length;j++){var r2=cs[j].getBoundingClientRect();" +
+            "if(r2.width*r2.height>bestArea){bestArea=r2.width*r2.height;best=cs[j];}}" +
+            "return best;}" +
+            "function apply(el){if(!el)return false;" +
+            "window.__mapEl=el;" +
+            "var p=el;while(p&&p!==document.body){var sibs=p.parentNode?p.parentNode.children:[];" +
+            "for(var k=0;k<sibs.length;k++){if(sibs[k]!==p)sibs[k].style.display='none';}p.style.background='transparent';p=p.parentNode;}" +
+            "document.documentElement.style.background='transparent';" +
+            "document.body.style.background='transparent';document.body.style.margin='0';" +
+            "document.body.style.overflow='hidden';" +
+            "el.style.position='fixed';el.style.left='50%';el.style.top='50%';" +
+            "el.style.transform='translate(-50%,-50%) scale('+(scale/100)+')';el.style.margin='0';el.style.zIndex='9999';" +
+            "el.style.zoom=(scale/100);" +
+            "el.style.width='100vmin';el.style.height='100vmin';" +
+            "el.style.maxWidth='100vw';el.style.maxHeight='100vh';el.style.opacity=(alpha/100);" +
+            "var btn=document.getElementById('__float_adjust_btn');" +
+            "if(!btn){btn=document.createElement('div');btn.id='__float_adjust_btn';btn.textContent='\\u2699';" +
+            "btn.style.cssText='position:fixed;width:36px;height:36px;line-height:36px;text-align:center;font-size:20px;color:#fff;background:rgba(0,0,0,0.4);border-radius:50%;z-index:10000;';" +
+            "btn.onclick=function(){try{if(window.FloatApp)window.FloatApp.toggleAdjust();}catch(e){}};" +
+            "document.body.appendChild(btn);}" +
+            "var r=el.getBoundingClientRect();" +
+            "btn.style.left=(r.right-44)+'px';btn.style.top=(r.bottom-44)+'px';btn.style.display='block';return true;}" +
+            "var ok=false;var tries=0;" +
+            "function tick(){var el=window.__mapEl||findMap();if(el){ok=apply(el);}" +
+            "tries++;if(!ok&&tries<12)setTimeout(tick,800);}" +
+            "tick();return ok;}catch(e){}})(" + scale + "," + alpha + ");"
+    }
+
     private fun applyContentSettings() {
         val wv = webView ?: return
         val scale = getContentScale(this)
         val alpha = getContentAlpha(this)
-        wv.settings.textZoom = scale
-        wv.alpha = alpha / 100f
-        // 半透明时把里面那层白底也去掉，不然透过去还是白的；不透明时恢复白底
-        if (alpha < 100) {
+        val onlyMap = getOnlyMap(this)
+        // 面板和容器：只看方块时底全透明，不然方块周围还是白的；看整页时恢复白底
+        val panelRoot = panelView?.findViewById<View>(R.id.panel_root)
+        if (onlyMap) {
+            wv.alpha = 1f
             wv.setBackgroundColor(Color.TRANSPARENT)
             webContainer?.setBackgroundColor(Color.TRANSPARENT)
+            panelRoot?.setBackgroundColor(Color.TRANSPARENT)
+            wv.settings.textZoom = 100
+            // 大小和透明度只下发给那个方块，不动整页
+            wv.evaluateJavascript(isolateMapJs(scale, alpha), null)
         } else {
-            wv.setBackgroundColor(Color.WHITE)
-            webContainer?.setBackgroundColor(Color.WHITE)
+            wv.alpha = alpha / 100f
+            panelRoot?.setBackgroundResource(R.drawable.bg_panel)
+            if (alpha < 100) {
+                wv.setBackgroundColor(Color.TRANSPARENT)
+                webContainer?.setBackgroundColor(Color.TRANSPARENT)
+            } else {
+                wv.setBackgroundColor(Color.WHITE)
+                webContainer?.setBackgroundColor(Color.WHITE)
+            }
+            wv.settings.textZoom = scale
+            wv.evaluateJavascript(
+                "(function(s){try{document.documentElement.style.zoom=s;document.body.style.zoom=s;}catch(e){}})('${scale / 100f}');",
+                null
+            )
         }
-        // 页面整体缩放：换页、刷新后也要重新下发，所以 onPageFinished 里也会调一次
-        wv.evaluateJavascript(
-            "(function(s){try{document.documentElement.style.zoom=s;document.body.style.zoom=s;}catch(e){}})('${scale / 100f}');",
-            null
-        )
     }
 
     private fun createPanel(params: WindowManager.LayoutParams): View {
@@ -321,6 +400,8 @@ class FloatService : Service() {
                     builtInZoomControls = true
                     displayZoomControls = false
                 }
+                // 方块右下角那个网页里的小按钮点一下，就调起原生调节条
+                addJavascriptInterface(AdjustBridge(), "FloatApp")
 
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(v: WebView?, url: String?) {
@@ -331,7 +412,10 @@ class FloatService : Service() {
                         }
                         roomAutofillJs(this@FloatService)?.let { v?.evaluateJavascript(it, null) }
                         // 换页后内容大小/透明度要重新下发，不然就回到默认
+                        // 地图是连上房间后才画出来的，晚 1 秒、2.5 秒再下发一次才抓得到方块
                         applyContentSettings()
+                        handler.postDelayed({ applyContentSettings() }, 1000)
+                        handler.postDelayed({ applyContentSettings() }, 2500)
                     }
 
                     override fun onReceivedError(
@@ -379,18 +463,38 @@ class FloatService : Service() {
         setupResize(view, view.findViewById(R.id.handle_bl), params, CORNER_BL)
         setupResize(view, view.findViewById(R.id.handle_br), params, CORNER_BR)
 
-        // 内容调节条：标题栏齿轮点开/收起，拖动滑条实时生效并记住
+        // 内容调节条：默认藏在方块里，点方块右下角那个小齿轮（网页里的或面板右下角的）
+        // 就弹出来，拖动滑条实时生效并记住
         val adjustBar = view.findViewById<View>(R.id.adjust_bar)
+        adjustBarView = adjustBar
         val seekScale = view.findViewById<SeekBar>(R.id.seek_scale)
         val txtScale = view.findViewById<TextView>(R.id.txt_scale)
         val seekAlpha = view.findViewById<SeekBar>(R.id.seek_alpha)
         val txtAlpha = view.findViewById<TextView>(R.id.txt_alpha)
+        val txtOnlyMap = view.findViewById<TextView>(R.id.btn_only_map)
+        fun toggleAdjustBar() {
+            adjustBar.visibility = if (adjustBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        fun refreshOnlyMapText() {
+            txtOnlyMap.text = if (getOnlyMap(this)) "只看方块：开" else "只看方块：关"
+        }
+        refreshOnlyMapText()
         seekScale.progress = getContentScale(this) - 10
         txtScale.text = "${getContentScale(this)}%"
         seekAlpha.progress = getContentAlpha(this) - 30
         txtAlpha.text = "${getContentAlpha(this)}%"
-        view.findViewById<View>(R.id.btn_adjust).setOnClickListener {
-            adjustBar.visibility = if (adjustBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        view.findViewById<View>(R.id.btn_adjust).setOnClickListener { toggleAdjustBar() }
+        view.findViewById<View>(R.id.btn_adjust_corner).setOnClickListener { toggleAdjustBar() }
+        txtOnlyMap.setOnClickListener {
+            val only = !getOnlyMap(this)
+            saveOnlyMap(this, only)
+            refreshOnlyMapText()
+            if (!only) {
+                // 关掉只看方块：整页恢复出来，重新加载
+                webView?.loadUrl(roomUrl(this))
+            } else {
+                applyContentSettings()
+            }
         }
         seekScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
@@ -426,12 +530,13 @@ class FloatService : Service() {
         return view
     }
 
+    // 没有悬浮球了：收起就是直接关掉悬浮窗，想再开回主界面点“开启悬浮窗”
     private fun collapse() {
         panelAnimator?.cancel()
         isMaximized = false
         savedPanelBounds = null
         panelView?.let { runCatching { wm.removeView(it) } }
-        showBall()
+        stopSelf()
     }
 
     private fun toggleMaximize(panel: View, params: WindowManager.LayoutParams) {
