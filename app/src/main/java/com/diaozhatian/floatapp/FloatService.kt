@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.pm.ServiceInfo
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
@@ -32,6 +33,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -47,6 +49,29 @@ class FloatService : Service() {
         // 房间号：存在 SharedPreferences 里，App 重启、悬浮窗都共用同一个
         private const val PREFS_NAME = "float_app_prefs"
         private const val KEY_ROOM = "room_no"
+        // 悬浮窗里面的内容设置：大小 10%-100%，透明度 30%-100%，重启也记住
+        private const val KEY_CONTENT_SCALE = "content_scale"
+        private const val KEY_CONTENT_ALPHA = "content_alpha"
+
+        fun getContentScale(context: Context): Int {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_CONTENT_SCALE, 100).coerceIn(10, 100)
+        }
+
+        fun saveContentScale(context: Context, scale: Int) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_CONTENT_SCALE, scale.coerceIn(10, 100)).apply()
+        }
+
+        fun getContentAlpha(context: Context): Int {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_CONTENT_ALPHA, 100).coerceIn(30, 100)
+        }
+
+        fun saveContentAlpha(context: Context, alpha: Int) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_CONTENT_ALPHA, alpha.coerceIn(30, 100)).apply()
+        }
 
         fun getRoom(context: Context): String {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -118,6 +143,7 @@ class FloatService : Service() {
     private var progressBar: ProgressBar? = null
     private var retryCount = 0
     private var webViewNeedsReload = false
+    private var webContainer: FrameLayout? = null
 
     private var isMaximized = false
     private var savedPanelBounds: Rect? = null
@@ -247,10 +273,34 @@ class FloatService : Service() {
         }
     }
 
+    // 只调悬浮窗里面的网页内容，不动外面窗口本身的大小和位置
+    // 大小：文字缩放 + 页面整体 zoom，10%-100%；透明度：WebView 整体 alpha，30%-100%
+    private fun applyContentSettings() {
+        val wv = webView ?: return
+        val scale = getContentScale(this)
+        val alpha = getContentAlpha(this)
+        wv.settings.textZoom = scale
+        wv.alpha = alpha / 100f
+        // 半透明时把里面那层白底也去掉，不然透过去还是白的；不透明时恢复白底
+        if (alpha < 100) {
+            wv.setBackgroundColor(Color.TRANSPARENT)
+            webContainer?.setBackgroundColor(Color.TRANSPARENT)
+        } else {
+            wv.setBackgroundColor(Color.WHITE)
+            webContainer?.setBackgroundColor(Color.WHITE)
+        }
+        // 页面整体缩放：换页、刷新后也要重新下发，所以 onPageFinished 里也会调一次
+        wv.evaluateJavascript(
+            "(function(s){try{document.documentElement.style.zoom=s;document.body.style.zoom=s;}catch(e){}})('${scale / 100f}');",
+            null
+        )
+    }
+
     private fun createPanel(params: WindowManager.LayoutParams): View {
         val view = LayoutInflater.from(this).inflate(R.layout.float_panel, null)
         val titleBar = view.findViewById<View>(R.id.title_bar)
-        val webContainer = view.findViewById<FrameLayout>(R.id.web_container)
+        webContainer = view.findViewById<FrameLayout>(R.id.web_container)
+        val webContainerView = webContainer!!
         progressBar = view.findViewById(R.id.progress)
 
         if (webView == null) {
@@ -280,6 +330,8 @@ class FloatService : Service() {
                             v?.evaluateJavascript(MainActivity.WS_WATCHDOG_JS, null)
                         }
                         roomAutofillJs(this@FloatService)?.let { v?.evaluateJavascript(it, null) }
+                        // 换页后内容大小/透明度要重新下发，不然就回到默认
+                        applyContentSettings()
                     }
 
                     override fun onReceivedError(
@@ -310,7 +362,7 @@ class FloatService : Service() {
             }
         }
         (webView!!.parent as? FrameLayout)?.removeView(webView)
-        webContainer.addView(
+        webContainerView.addView(
             webView,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -326,6 +378,50 @@ class FloatService : Service() {
         setupResize(view, view.findViewById(R.id.handle_tr), params, CORNER_TR)
         setupResize(view, view.findViewById(R.id.handle_bl), params, CORNER_BL)
         setupResize(view, view.findViewById(R.id.handle_br), params, CORNER_BR)
+
+        // 内容调节条：标题栏齿轮点开/收起，拖动滑条实时生效并记住
+        val adjustBar = view.findViewById<View>(R.id.adjust_bar)
+        val seekScale = view.findViewById<SeekBar>(R.id.seek_scale)
+        val txtScale = view.findViewById<TextView>(R.id.txt_scale)
+        val seekAlpha = view.findViewById<SeekBar>(R.id.seek_alpha)
+        val txtAlpha = view.findViewById<TextView>(R.id.txt_alpha)
+        seekScale.progress = getContentScale(this) - 10
+        txtScale.text = "${getContentScale(this)}%"
+        seekAlpha.progress = getContentAlpha(this) - 30
+        txtAlpha.text = "${getContentAlpha(this)}%"
+        view.findViewById<View>(R.id.btn_adjust).setOnClickListener {
+            adjustBar.visibility = if (adjustBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        seekScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val scale = (p + 10).coerceIn(10, 100)
+                saveContentScale(this@FloatService, scale)
+                txtScale.text = "$scale%"
+                applyContentSettings()
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        seekAlpha.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val alpha = (p + 30).coerceIn(30, 100)
+                saveContentAlpha(this@FloatService, alpha)
+                txtAlpha.text = "$alpha%"
+                applyContentSettings()
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        view.findViewById<View>(R.id.btn_reset_content).setOnClickListener {
+            saveContentScale(this, 100); saveContentAlpha(this, 100)
+            seekScale.progress = 90; txtScale.text = "100%"
+            seekAlpha.progress = 70; txtAlpha.text = "100%"
+            applyContentSettings()
+            Toast.makeText(this, "已恢复默认：大小100%，不透明", Toast.LENGTH_SHORT).show()
+        }
+        applyContentSettings()
 
         return view
     }
