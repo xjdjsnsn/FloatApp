@@ -374,7 +374,7 @@ class FloatService : Service() {
             val btn = android.widget.ImageView(this).apply {
                 setImageResource(android.R.drawable.ic_menu_crop)
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                // 小键在方块右下角，平时隐藏，点一下显现，3秒没操作自动隐藏
+                // 小键位置固定在小地图右下角，平时隐藏，点一下显现，3秒没操作自动隐藏
                 alpha = 0f
                 val pad = dp(5)
                 setPadding(pad, pad, pad, pad)
@@ -401,13 +401,13 @@ class FloatService : Service() {
         val dm = resources.displayMetrics
         // 横竖屏切换时窗口尺寸跟着当前屏幕走，不然横屏时窗口比屏幕还高、
         // 右下角放大缩小键跑到屏幕外，横屏就调不了
-        params.width = (dm.widthPixels * 0.85).toInt()
-        params.height = (dm.heightPixels * 0.75).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
+        params.width = (screenW() * 0.85).toInt()
+        params.height = (screenH() * 0.75).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
         val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
         val offX = (params.width - squarePx) / 2
         val offY = (params.height - squarePx) / 2
-        params.x = params.x.coerceIn(-offX, (dm.widthPixels - squarePx - offX).coerceAtLeast(-offX))
-        params.y = params.y.coerceIn(-offY, (dm.heightPixels - squarePx - offY).coerceAtLeast(-offY))
+        params.x = params.x.coerceIn(-offX, (screenW() - squarePx - offX).coerceAtLeast(-offX))
+        params.y = params.y.coerceIn(-offY, (screenH() - squarePx - offY).coerceAtLeast(-offY))
         if (panelView?.parent != null) {
             runCatching { wm.updateViewLayout(panelView, params) }
         }
@@ -510,9 +510,9 @@ class FloatService : Service() {
                         val offX = (params.width - squarePx) / 2
                         val offY = (params.height - squarePx) / 2
                         params.x = (startX + dx.toInt())
-                            .coerceIn(-offX, dm.widthPixels - squarePx - offX)
+                            .coerceIn(-offX, screenW() - squarePx - offX)
                         params.y = (startY + dy.toInt())
-                            .coerceIn(-offY, dm.heightPixels - squarePx - offY)
+                            .coerceIn(-offY, screenH() - squarePx - offY)
                         runCatching { wm.updateViewLayout(panelView, params) }
                         updateCornerButtonPosition()
                     }
@@ -783,6 +783,21 @@ class FloatService : Service() {
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    // 横屏时 Service 的 displayMetrics 可能还是竖屏宽高，导致方块只能在中间小块移动；
+    // 按当前方向取真实宽高：横屏宽=长边、高=短边
+    private fun screenW(): Int {
+        val dm = resources.displayMetrics
+        return if (resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+            maxOf(dm.widthPixels, dm.heightPixels) else minOf(dm.widthPixels, dm.heightPixels)
+    }
+    private fun screenH(): Int {
+        val dm = resources.displayMetrics
+        return if (resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+            minOf(dm.widthPixels, dm.heightPixels) else maxOf(dm.widthPixels, dm.heightPixels)
+    }
     private fun lerp(a: Int, b: Int, f: Float) = (a + (b - a) * f).toInt()
 
     private fun statusBarHeight(): Int {
