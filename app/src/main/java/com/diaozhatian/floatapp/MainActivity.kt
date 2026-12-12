@@ -172,30 +172,30 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        statusPill = label("已停止", 13f, "#8A6D35").apply {
+        statusPill = label("已停止", 11f, "#8A6D35").apply {
             background = roundedBg("#F1E7D2", 24, "#E3D3AC")
-            setPadding(dp(12), dp(5), dp(12), dp(5))
+            setPadding(dp(9), dp(3), dp(9), dp(3))
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 marginEnd = dp(12)
             }
         }
         statusRow.addView(statusPill)
-        statusRow.addView(label("悬浮窗服务", 19f, "#000000", bold = true))
+        statusRow.addView(label("悬浮窗服务", 13f, "#000000", bold = true))
         card.addView(statusRow)
 
         val permRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = dp(20)
+                topMargin = dp(8)
             }
         }
         val permTexts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         }
-        permTexts.addView(label("显示在其他应用上层", 16f, "#000000"))
-        permissionHint = label("需要授予悬浮窗权限", 13f, "#A06A4F").apply {
+        permTexts.addView(label("显示在其他应用上层", 13f, "#000000"))
+        permissionHint = label("需要授予悬浮窗权限", 11f, "#A06A4F").apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 topMargin = dp(5)
             }
@@ -217,7 +217,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = dp(22)
+                topMargin = dp(12)
             }
         }
         alphaRow.addView(label("方块透明度", 16f, "#000000").apply {
