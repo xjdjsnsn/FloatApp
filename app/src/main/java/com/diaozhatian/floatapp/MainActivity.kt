@@ -134,8 +134,13 @@ class MainActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (url == null || url == "about:blank") return
-                    FloatService.roomAutofillJs(this@MainActivity)?.let {
-                        view?.evaluateJavascript(it, null)
+                    // App 点“进入房间”同步点网站的“提交”，多试几次确保连上
+                    for (delay in longArrayOf(0, 1000, 2500, 5000)) {
+                        handler.postDelayed({
+                            FloatService.roomAutofillJs(this@MainActivity)?.let { js ->
+                                view?.evaluateJavascript(js, null)
+                            }
+                        }, delay)
                     }
                     // 预览直接显示网站整页内容，不做只显示方块的处理
                     checkEffective(0)
