@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.6：悬浮窗里只留那个正方形。右下角两个小图标平时藏着，点一下方块才显现：
-     左边调大小，右边调透明度，长按住图标上下拖就能调，不跳另外界面 -->
+<!-- v1.8：悬浮窗里只留那个正方形。拖方块本身移动，拉方块右下角放大缩小，
+     透明度不在悬浮窗里调，在打开 App 的主界面里调 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/panel_root"
     android:layout_width="match_parent"
@@ -23,52 +23,26 @@
         android:visibility="gone"
         android:progressDrawable="@drawable/progress_bar" />
 
-    <!-- 盖在方块上的一层透明点击区：点一下方块，右下角两个小图标才显现出来 -->
+    <!-- 盖在方块上的一层透明层：拖它移动整个方块 -->
     <View
         android:id="@+id/tap_catcher"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@android:color/transparent" />
 
-    <!-- 顶部一条几乎看不见的拖动条：拖它移动整个方块 -->
-    <View
-        android:id="@+id/drag_strip"
-        android:layout_width="match_parent"
-        android:layout_height="12dp"
-        android:layout_gravity="top"
-        android:background="@android:color/transparent" />
-
-    <!-- 右下角小图标一：大小。平时藏着，点方块才显现，长按住上下拖调方块大小 -->
-    <ImageButton
-        android:id="@+id/btn_size_icon"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+    <!-- 方块右下角的拉角：按住它往外拉方块变大，往里推方块变小 -->
+    <ImageView
+        android:id="@+id/corner_handle"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="48dp"
-        android:layout_marginBottom="6dp"
-        android:alpha="0.85"
+        android:alpha="0.6"
         android:background="@drawable/bg_ball"
-        android:padding="6dp"
-        android:src="@android:drawable/ic_menu_zoom"
-        android:visibility="gone"
-        android:contentDescription="长按拖动，调方块大小" />
+        android:padding="7dp"
+        android:src="@android:drawable/ic_menu_crop"
+        android:contentDescription="拉右下角，放大缩小方块" />
 
-    <!-- 右下角小图标二：透明度。平时藏着，点方块才显现，长按住上下拖调方块透明度 -->
-    <ImageButton
-        android:id="@+id/btn_alpha_icon"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="6dp"
-        android:layout_marginBottom="6dp"
-        android:alpha="0.85"
-        android:background="@drawable/bg_ball"
-        android:padding="6dp"
-        android:src="@android:drawable/ic_menu_view"
-        android:visibility="gone"
-        android:contentDescription="长按拖动，调方块透明度" />
-
-    <!-- 调节提示：长按拖动图标调大小/透明度时才在方块上方闪一下，平时不显示 -->
+    <!-- 大小提示：拉角调大小时才在方块上方闪一下，平时不显示 -->
     <TextView
         android:id="@+id/txt_gesture_hint"
         android:layout_width="wrap_content"
