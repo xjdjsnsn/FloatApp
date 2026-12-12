@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
 
         // 高级配色设置页：暖米白底、深墨绿、金色点缀、白卡片
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#F3EFE6"))
+            setBackgroundColor(Color.parseColor("#F2F2F7"))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -87,13 +87,13 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
         }
-        titleRow.addView(label("吊炸天", 26f, "#18201C", bold = true).apply {
+        titleRow.addView(label("吊炸天", 26f, "#000000", bold = true).apply {
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         })
-        titleRow.addView(label("FLOAT", 11f, "#B08D57", bold = true).apply {
+        titleRow.addView(label("FLOAT", 11f, "#8E8E93", bold = true).apply {
         })
         root.addView(titleRow)
-        root.addView(label("悬浮地图", 13f, "#7A837C").apply {
+        root.addView(label("悬浮地图", 13f, "#8E8E93").apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 topMargin = dp(2); bottomMargin = dp(8)
             }
@@ -115,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        previewRow.addView(label("效果预览", 16f, "#18201C", bold = true).apply {
+        previewRow.addView(label("效果预览", 16f, "#000000", bold = true).apply {
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         })
         effectivePill = label("未生效", 13f, "#8A6D35").apply {
@@ -151,7 +151,7 @@ class MainActivity : AppCompatActivity() {
                             view?.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
                         }, delay)
                     }
-                    checkEffective(0)
+                    handler.postDelayed({ checkEffective(0) }, 2500)
                 }
             }
             layoutParams = LinearLayout.LayoutParams(previewSize, previewSize).apply {
@@ -163,7 +163,7 @@ class MainActivity : AppCompatActivity() {
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBg("#FFFEFA", 20, "#E8DFC9")
+            background = roundedBg("#FFFFFF", 20, "#E5E5EA")
             setPadding(dp(16), dp(14), dp(16), dp(8))
         }
         root.addView(card)
@@ -180,7 +180,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         statusRow.addView(statusPill)
-        statusRow.addView(label("悬浮窗服务", 19f, "#18201C", bold = true))
+        statusRow.addView(label("悬浮窗服务", 19f, "#000000", bold = true))
         card.addView(statusRow)
 
         val permRow = LinearLayout(this).apply {
@@ -194,7 +194,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         }
-        permTexts.addView(label("显示在其他应用上层", 16f, "#18201C"))
+        permTexts.addView(label("显示在其他应用上层", 16f, "#000000"))
         permissionHint = label("需要授予悬浮窗权限", 13f, "#A06A4F").apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 topMargin = dp(5)
@@ -202,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         }
         permTexts.addView(permissionHint)
         permRow.addView(permTexts)
-        permRow.addView(label("设置", 15f, "#123B33", bold = true).apply {
+        permRow.addView(label("设置", 15f, "#3A9AD9", bold = true).apply {
             setPadding(dp(8), dp(2), dp(4), dp(8))
             setOnClickListener {
                 overlayLauncher.launch(
@@ -220,10 +220,10 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(22)
             }
         }
-        alphaRow.addView(label("方块透明度", 16f, "#18201C").apply {
+        alphaRow.addView(label("方块透明度", 16f, "#000000").apply {
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         })
-        alphaValue = label("${FloatService.getContentAlpha(this)}%", 15f, "#123B33", bold = true)
+        alphaValue = label("${FloatService.getContentAlpha(this)}%", 15f, "#3A9AD9", bold = true)
         alphaRow.addView(alphaValue)
         card.addView(alphaRow)
         alphaSeek = SeekBar(this).apply {
@@ -251,10 +251,10 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(14)
             }
         }
-        scaleRow.addView(label("方块大小", 16f, "#18201C").apply {
+        scaleRow.addView(label("方块大小", 16f, "#000000").apply {
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         })
-        scaleValue = label("${FloatService.getContentScale(this)}%", 15f, "#123B33", bold = true)
+        scaleValue = label("${FloatService.getContentScale(this)}%", 15f, "#3A9AD9", bold = true)
         scaleRow.addView(scaleValue)
         card.addView(scaleRow)
         scaleSeek = SeekBar(this).apply {
@@ -275,7 +275,7 @@ class MainActivity : AppCompatActivity() {
             })
         }
         card.addView(scaleSeek)
-        card.addView(label("也可以拉方块右下角调大小，整个画面等比例缩放", 13f, "#7A837C").apply {
+        card.addView(label("也可以拉方块右下角调大小，整个画面等比例缩放", 13f, "#8E8E93").apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 topMargin = dp(2); bottomMargin = dp(12)
             }
@@ -283,14 +283,14 @@ class MainActivity : AppCompatActivity() {
 
         val roomCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBg("#FFFEFA", 20, "#E8DFC9")
+            background = roundedBg("#FFFFFF", 20, "#E5E5EA")
             setPadding(dp(16), dp(16), dp(16), dp(16))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = dp(14)
             }
         }
         root.addView(roomCard)
-        roomCard.addView(label("房间号", 16f, "#18201C").apply {
+        roomCard.addView(label("房间号", 16f, "#000000").apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 bottomMargin = dp(10)
             }
@@ -304,7 +304,7 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT
             setText(FloatService.getRoom(this@MainActivity))
             background = roundedBg("#FFFDF8", 12, "#DDD5C6")
-            setTextColor(Color.parseColor("#18201C"))
+            setTextColor(Color.parseColor("#000000"))
             setHintTextColor(Color.parseColor("#9AA39C"))
             setPadding(dp(12), dp(11), dp(12), dp(11))
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
@@ -314,8 +314,8 @@ class MainActivity : AppCompatActivity() {
         roomRow.addView(roomInput)
         roomRow.addView(Button(this).apply {
             text = "进入房间"
-            background = roundedBg("#EEF2EC", 12, "#C9D4CC")
-            setTextColor(Color.parseColor("#123B33"))
+            background = roundedBg("#EAF4FB", 12, "#D6EAF7")
+            setTextColor(Color.parseColor("#3A9AD9"))
             setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             setPadding(dp(16), dp(11), dp(16), dp(11))
             setOnClickListener {
@@ -325,24 +325,19 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 FloatService.saveRoom(this@MainActivity, room)
-                Toast.makeText(this@MainActivity, "已进入房间 $room", Toast.LENGTH_SHORT).show()
+                // 输入房间号后对应连接服务器，连接成功才显示“已生效”，不自动开悬浮窗
                 if (FloatService.instance != null) {
                     FloatService.instance?.reloadRoom()
-                    moveTaskToBack(true)
-                } else if (roomInput.text.toString().trim().isEmpty()) {
-                    Toast.makeText(this@MainActivity, "先输入房间号，再开启悬浮窗", Toast.LENGTH_SHORT).show()
-                    roomInput.requestFocus()
-                } else {
-                    requestOverlayAndStart()
                 }
+                loadPreview()
             }
         })
         roomCard.addView(roomRow)
 
         startBtn = Button(this).apply {
             text = "开启悬浮窗"
-            background = roundedBg("#123B33", 28)
-            setTextColor(Color.parseColor("#F3EAD8"))
+            background = roundedBg("#3A9AD9", 28)
+            setTextColor(Color.parseColor("#FFFFFF"))
             textSize = 16f
             setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             setPadding(dp(28), dp(14), dp(28), dp(14))
@@ -373,7 +368,7 @@ class MainActivity : AppCompatActivity() {
         statusPill.text = if (running) "运行中" else "已停止"
         startBtn.text = if (running) "关闭悬浮窗" else "开启悬浮窗"
         startBtn.isEnabled = running || roomEffective
-        startBtn.background = roundedBg(if (running || roomEffective) "#123B33" else "#B9C0BA", 28)
+        startBtn.background = roundedBg(if (running || roomEffective) "#3A9AD9" else "#C7C7CC", 28)
         if (Settings.canDrawOverlays(this)) {
             permissionHint.text = "已授予悬浮窗权限"
             permissionHint.setTextColor(Color.parseColor("#4E7A67"))
