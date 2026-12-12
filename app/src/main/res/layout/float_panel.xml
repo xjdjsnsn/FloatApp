@@ -1,216 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v1.6：悬浮窗里只留那个正方形。右下角两个小图标平时藏着，点一下方块才显现：
+     左边调大小，右边调透明度，长按住图标上下拖就能调，不跳另外界面 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/panel_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
 
-    <LinearLayout
-        android:id="@+id/panel_root"
+    <FrameLayout
+        android:id="@+id/web_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:background="@drawable/bg_panel"
-        android:elevation="8dp">
+        android:background="@android:color/transparent" />
 
-        <!-- 简洁版标题栏：只留拖动区和三个小图标，不占内容地方，不显示“吊炸天”文字 -->
-        <LinearLayout
-            android:id="@+id/title_bar"
-            android:layout_width="match_parent"
-            android:layout_height="28dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingStart="8dp"
-            android:paddingEnd="4dp">
+    <ProgressBar
+        android:id="@+id/progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:max="100"
+        android:progress="0"
+        android:visibility="gone"
+        android:progressDrawable="@drawable/progress_bar" />
 
-            <View
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1" />
-
-            <ImageButton
-                android:id="@+id/btn_adjust"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:alpha="0.6"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@android:drawable/ic_menu_preferences"
-                android:contentDescription="调节内容大小和透明度" />
-
-            <ImageButton
-                android:id="@+id/btn_collapse"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:alpha="0.6"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@android:drawable/ic_menu_revert"
-                android:contentDescription="收起" />
-
-            <ImageButton
-                android:id="@+id/btn_close"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:alpha="0.6"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:src="@android:drawable/ic_menu_close_clear_cancel"
-                android:contentDescription="关闭" />
-        </LinearLayout>
-
-        <!-- 悬浮窗里面的内容调节条：只调里面网页的大小和透明度，不动外面窗口本身 -->
-        <LinearLayout
-            android:id="@+id/adjust_bar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="#F2F2F7"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="64dp"
-                    android:layout_height="wrap_content"
-                    android:text="方块大小"
-                    android:textColor="#333333"
-                    android:textSize="13sp" />
-
-                <SeekBar
-                    android:id="@+id/seek_scale"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="90" />
-
-                <TextView
-                    android:id="@+id/txt_scale"
-                    android:layout_width="48dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:text="100%"
-                    android:textColor="#333333"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="64dp"
-                    android:layout_height="wrap_content"
-                    android:text="方块透明度"
-                    android:textColor="#333333"
-                    android:textSize="13sp" />
-
-                <SeekBar
-                    android:id="@+id/seek_alpha"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:max="70" />
-
-                <TextView
-                    android:id="@+id/txt_alpha"
-                    android:layout_width="48dp"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:text="100%"
-                    android:textColor="#333333"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:id="@+id/btn_only_map"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:padding="6dp"
-                    android:text="只看方块：开"
-                    android:textColor="#007AFF"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/btn_reset_content"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:padding="6dp"
-                    android:text="恢复默认"
-                    android:textColor="#007AFF"
-                    android:textSize="13sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="2dp"
-            android:max="100"
-            android:progress="0"
-            android:visibility="gone"
-            android:progressDrawable="@drawable/progress_bar" />
-
-        <FrameLayout
-            android:id="@+id/web_container"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:background="#FFFFFF" />
-    </LinearLayout>
-
+    <!-- 盖在方块上的一层透明点击区：点一下方块，右下角两个小图标才显现出来 -->
     <View
-        android:id="@+id/handle_tl"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="top|start"
-        android:background="@drawable/resize_handle" />
+        android:id="@+id/tap_catcher"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent" />
 
+    <!-- 顶部一条几乎看不见的拖动条：拖它移动整个方块 -->
     <View
-        android:id="@+id/handle_tr"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="top|end"
-        android:background="@drawable/resize_handle" />
+        android:id="@+id/drag_strip"
+        android:layout_width="match_parent"
+        android:layout_height="12dp"
+        android:layout_gravity="top"
+        android:background="@android:color/transparent" />
 
-    <View
-        android:id="@+id/handle_bl"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="bottom|start"
-        android:background="@drawable/resize_handle" />
-
-    <View
-        android:id="@+id/handle_br"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="bottom|end"
-        android:background="@drawable/resize_handle" />
-
-    <!-- 方块右下角的调节入口：点它就弹出方块大小/透明度，调节条就显示在方块里面 -->
+    <!-- 右下角小图标一：大小。平时藏着，点方块才显现，长按住上下拖调方块大小 -->
     <ImageButton
-        android:id="@+id/btn_adjust_corner"
+        android:id="@+id/btn_size_icon"
         android:layout_width="36dp"
         android:layout_height="36dp"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="10dp"
-        android:layout_marginBottom="10dp"
-        android:alpha="0.75"
+        android:layout_marginEnd="48dp"
+        android:layout_marginBottom="6dp"
+        android:alpha="0.85"
         android:background="@drawable/bg_ball"
         android:padding="6dp"
-        android:src="@android:drawable/ic_menu_preferences"
-        android:contentDescription="点方块右下角，调大小和透明度" />
+        android:src="@android:drawable/ic_menu_zoom"
+        android:visibility="gone"
+        android:contentDescription="长按拖动，调方块大小" />
+
+    <!-- 右下角小图标二：透明度。平时藏着，点方块才显现，长按住上下拖调方块透明度 -->
+    <ImageButton
+        android:id="@+id/btn_alpha_icon"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="6dp"
+        android:layout_marginBottom="6dp"
+        android:alpha="0.85"
+        android:background="@drawable/bg_ball"
+        android:padding="6dp"
+        android:src="@android:drawable/ic_menu_view"
+        android:visibility="gone"
+        android:contentDescription="长按拖动，调方块透明度" />
+
+    <!-- 调节提示：长按拖动图标调大小/透明度时才在方块上方闪一下，平时不显示 -->
+    <TextView
+        android:id="@+id/txt_gesture_hint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="16dp"
+        android:background="#99000000"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:visibility="gone" />
 </FrameLayout>
