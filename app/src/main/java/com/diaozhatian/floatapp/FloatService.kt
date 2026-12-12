@@ -146,7 +146,10 @@ class FloatService : Service() {
                 "el.dispatchEvent(new Event('change',{bubbles:true}));}" +
                 "setTimeout(function(){var btns=document.querySelectorAll('button');" +
                 "for(var j=0;j<btns.length;j++){var t=btns[j].innerText||btns[j].textContent||'';" +
-                "if(/进入|加入|开始|连接|确定|提交|join|enter|start|connect|submit/i.test(t)){btns[j].click();return;}}"var subs=document.querySelectorAll('input[type=submit],input[type=button]');for(var k=0;k<subs.length;k++){subs[k].click();return;}if(el.form){el.form.requestSubmit?el.form.requestSubmit():el.form.submit();}},300);" +
+                "if(/进入|加入|开始|连接|确定|提交|join|enter|start|connect|submit/i.test(t)){btns[j].click();return;}}" +
+                "var subs=document.querySelectorAll('input[type=submit],input[type=button]');" +
+                "for(var k=0;k<subs.length;k++){subs[k].click();return;}" +
+                "if(el.form){if(el.form.requestSubmit)el.form.requestSubmit();else el.form.submit();}},300);" +
                 "break;}} }catch(e){} })('$room');"
         }
     fun isolateMapJs(scale: Int, alpha: Int): String {
