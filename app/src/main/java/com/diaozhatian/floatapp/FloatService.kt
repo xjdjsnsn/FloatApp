@@ -413,7 +413,6 @@ class FloatService : Service() {
             runCatching { wm.updateViewLayout(panelView, params) }
         }
         updateCornerButtonPosition()
-        updateDragLayerSize()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -547,7 +546,6 @@ class FloatService : Service() {
     // 晚一点才画出来的，所以这段 JS 会每 800ms 重试一次、持续约 10 秒；找不到就显示整页。
     // 主界面调透明度时也会调这个，让悬浮方块马上跟着变
     fun applyContentSettings() {
-        updateDragLayerSize()
         val wv = webView ?: return
         val scale = getContentScale(this)
         val alpha = getContentAlpha(this)
@@ -667,67 +665,6 @@ class FloatService : Service() {
         return view
     }
 
-
-    private var dragLayer: View? = null
-
-    private fun updateDragLayerSize() {
-        val layer = dragLayer ?: return
-        val params = panelParams ?: return
-        val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
-        layer.layoutParams = FrameLayout.LayoutParams(squarePx, squarePx).apply {
-            gravity = Gravity.CENTER
-        }
-    }
-
-    private fun addDragLayer(root: FrameLayout) {
-        if (dragLayer != null) {
-            (dragLayer!!.parent as? FrameLayout)?.removeView(dragLayer)
-        }
-        var downRawX = 0f; var downRawY = 0f
-        var startX = 0; var startY = 0; var startScale = 100
-        var resizing = false
-        val layer = View(this).apply {
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            setOnTouchListener { v, event ->
-                val params = panelParams ?: return@setOnTouchListener true
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        downRawX = event.rawX; downRawY = event.rawY
-                        startX = params.x; startY = params.y
-                        startScale = getContentScale(this@FloatService)
-                        // 按在右下角 48dp 内就是拉角放大缩小，其他位置拖动移动
-                        resizing = event.x > v.width - dp(48) && event.y > v.height - dp(48)
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = event.rawX - downRawX
-                        val dy = event.rawY - downRawY
-                        if (resizing) {
-                            val vminPx = minOf(params.width, params.height).coerceAtLeast(1)
-                            val newScale = (startScale +
-                                (((dx + dy) / 2f) * 100f / vminPx).toInt()).coerceIn(10, 100)
-                            saveContentScale(this@FloatService, newScale)
-                            applyContentSettings()
-                            updateCornerButtonPosition()
-                            showHint("方块大小 $newScale%")
-                        } else {
-                            params.x = startX + dx.toInt()
-                            params.y = startY + dy.toInt()
-                            clampPanelToScreen()
-                            runCatching { wm.updateViewLayout(panelView, params) }
-                            updateCornerButtonPosition()
-                        }
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        savePanelBounds(this@FloatService, params.width, params.x, params.y)
-                    }
-                }
-                true
-            }
-        }
-        dragLayer = layer
-        root.addView(layer)
-        updateDragLayerSize()
-    }
 
     // 没有悬浮球了：收起就是直接关掉悬浮窗，想再开回主界面点“开启悬浮窗”
     private fun collapse() {
