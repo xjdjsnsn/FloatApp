@@ -330,6 +330,14 @@ class MainActivity : AppCompatActivity() {
                     FloatService.instance?.reloadRoom()
                 }
                 loadPreview()
+                // 和地图上点“提交”一样的功能：填号码并提交，多试几次
+                for (delay in longArrayOf(800, 1800, 3200, 5500)) {
+                    handler.postDelayed({
+                        FloatService.roomAutofillJs(this@MainActivity)?.let { js ->
+                            previewWeb.evaluateJavascript(js, null)
+                        }
+                    }, delay)
+                }
             }
         })
         roomCard.addView(roomRow)
