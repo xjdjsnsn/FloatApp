@@ -55,6 +55,30 @@ class FloatService : Service() {
         private const val KEY_CONTENT_ALPHA = "content_alpha"
         // 只看方块：默认开，只显示网页里那个正方形地图，房间号输入、白底等其他东西都藏起来
         private const val KEY_ONLY_MAP = "only_map"
+        // 方块窗口本身的大小和位置：拉右下角调大小、拖方块移动，松手自动保存，下次打开还是这样
+        private const val KEY_PANEL_SIZE = "panel_size_px"
+        private const val KEY_PANEL_X = "panel_x"
+        private const val KEY_PANEL_Y = "panel_y"
+
+        fun getPanelSize(context: Context): Int {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_PANEL_SIZE, 0)
+        }
+
+        fun savePanelBounds(context: Context, size: Int, x: Int, y: Int) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_PANEL_SIZE, size).putInt(KEY_PANEL_X, x).putInt(KEY_PANEL_Y, y).apply()
+        }
+
+        fun getPanelX(context: Context): Int {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_PANEL_X, -1)
+        }
+
+        fun getPanelY(context: Context): Int {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(KEY_PANEL_Y, -1)
+        }
 
         fun getOnlyMap(context: Context): Boolean {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -277,16 +301,22 @@ class FloatService : Service() {
         val availH = (bottom - top).coerceAtLeast(dp(MIN_PANEL_H_DP))
 
         if (panelParams == null) {
-            val w = (dm.widthPixels * 0.85).toInt()
-            val h = (availH * 0.75).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
+            // 方块窗口本身就是正方形，大小就是方块大小；上次拉好的大小和位置直接恢复
+            val defaultSize = minOf((dm.widthPixels * 0.85).toInt(), (availH * 0.75).toInt())
+                .coerceAtLeast(dp(160))
+            val savedSize = getPanelSize(this)
+            val size = if (savedSize > 0) savedSize.coerceIn(dp(120), dm.widthPixels) else defaultSize
+            val savedX = getPanelX(this); val savedY = getPanelY(this)
             panelParams = WindowManager.LayoutParams(
-                w, h, overlayType(),
+                size, size, overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (dm.widthPixels - w) / 2
-                y = top + (availH - h) / 2
+                x = if (savedX >= 0) savedX.coerceIn(0, (dm.widthPixels - size).coerceAtLeast(0))
+                    else (dm.widthPixels - size) / 2
+                y = if (savedY >= 0) savedY.coerceIn(top, (bottom - size).coerceAtLeast(top))
+                    else top + (availH - size) / 2
             }
         }
         if (panelView == null) panelView = createPanel(panelParams!!)
@@ -345,7 +375,8 @@ class FloatService : Service() {
             "tick();return ok;}catch(e){}})(" + scale + "," + alpha + ");"
     }
 
-    private fun applyContentSettings() {
+    // 主界面调透明度时也会调这个，让悬浮方块马上跟着变
+    fun applyContentSettings() {
         val wv = webView ?: return
         val scale = getContentScale(this)
         val alpha = getContentAlpha(this)
@@ -457,13 +488,10 @@ class FloatService : Service() {
             )
         )
 
-        // v1.6：悬浮窗里只留方块，没有标题栏、没有四角手柄、没有滑条、没有菜单界面
-        // 移动方块就拖顶部那条几乎看不见的拖动条
-        view.findViewById<View>(R.id.drag_strip).setOnTouchListener(PanelDragListener(view, params))
-
-        // 右下角两个小图标：左调大小、右调透明度。平时藏着不显现，点一下方块才显现，
-        // 长按住其中一个图标上下拖就能调它的功能，不跳另外界面；松手自动保存，
-        // 下次打开直接就是这个大小和透明度（存在 SharedPreferences 里，开窗时读出来）
+        // v1.8：悬浮窗里只留方块。拖方块本身移动，拉方块右下角放大缩小，
+        // 透明度在打开 App 的主界面里调，不在悬浮窗里调
+        // 方块占满整个窗口，大小就是窗口大小，所以内容缩放固定 100%
+        saveContentScale(this, 100)
         val hint = view.findViewById<TextView>(R.id.txt_gesture_hint)
         val hideHint = Runnable { hint.visibility = View.GONE }
         fun showHint(text: String) {
@@ -472,100 +500,72 @@ class FloatService : Service() {
             hint.removeCallbacks(hideHint)
             hint.postDelayed(hideHint, 900)
         }
-        var liveScale = getContentScale(this)
-        var liveAlpha = getContentAlpha(this)
-        fun applyLive() {
-            webView?.evaluateJavascript(isolateMapJs(liveScale, liveAlpha), null)
-        }
-        val sizeIcon = view.findViewById<View>(R.id.btn_size_icon)
-        val alphaIcon = view.findViewById<View>(R.id.btn_alpha_icon)
-        adjustBarView = sizeIcon
-        val hideIcons = Runnable {
-            sizeIcon.visibility = View.GONE
-            alphaIcon.visibility = View.GONE
-        }
-        fun showIcons() {
-            sizeIcon.visibility = View.VISIBLE
-            alphaIcon.visibility = View.VISIBLE
-            sizeIcon.removeCallbacks(hideIcons)
-            sizeIcon.postDelayed(hideIcons, 3000)
-        }
-        fun hideIconsNow() {
-            sizeIcon.removeCallbacks(hideIcons)
-            hideIcons.run()
-        }
-        // 点一下方块，两个小图标才显现；再点一下就藏起来
-        var squareDownTime = 0L; var squareDownY = 0f; var squareMoved = false
+        // 拖方块本身就能在屏幕上移动整个方块，松手自动保存位置
+        var squareMoved = false
+        var squareDownRawX = 0f; var squareDownRawY = 0f
+        var squareOriginX = 0; var squareOriginY = 0
         val tapCatcher = view.findViewById<View>(R.id.tap_catcher)
         tapCatcher.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    squareDownTime = SystemClock.uptimeMillis()
-                    squareDownY = event.y; squareMoved = false
+                    squareDownRawX = event.rawX; squareDownRawY = event.rawY
+                    squareOriginX = params.x; squareOriginY = params.y
+                    squareMoved = false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(event.y - squareDownY) > 12f) squareMoved = true
+                    val dx = event.rawX - squareDownRawX
+                    val dy = event.rawY - squareDownRawY
+                    if (!squareMoved && (abs(dx) > 12f || abs(dy) > 12f)) squareMoved = true
+                    if (squareMoved) {
+                        val dm = resources.displayMetrics
+                        val top = statusBarHeight()
+                        val bottom = dm.heightPixels - navBarHeight()
+                        val maxX = (dm.widthPixels - params.width).coerceAtLeast(0)
+                        val maxY = (bottom - params.height).coerceAtLeast(top)
+                        params.x = (squareOriginX + dx.toInt()).coerceIn(0, maxX)
+                        params.y = (squareOriginY + dy.toInt()).coerceIn(top, maxY)
+                        runCatching { wm.updateViewLayout(view, params) }
+                    }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (!squareMoved && SystemClock.uptimeMillis() - squareDownTime < 300) {
-                        if (sizeIcon.visibility == View.VISIBLE) hideIconsNow() else showIcons()
-                    }
+                    if (squareMoved) savePanelBounds(this@FloatService, params.width, params.x, params.y)
                 }
             }
             true
         }
-        // 长按住图标上下拖：上拖变大/变清楚，下拖变小/变透明，拖 100px 大约变 20%
-        // 只是点一下图标（没长按）就闪一句怎么用
-        fun bindIcon(icon: View, isSize: Boolean) {
-            var iconDownY = 0f; var iconStartValue = 0; var longPressed = false
-            val enterAdjust = Runnable {
-                longPressed = true
-                icon.alpha = 1f
-                showHint(if (isSize) "方块大小 $liveScale%（上下拖）" else "方块透明度 $liveAlpha%（上下拖）")
-            }
-            icon.setOnTouchListener { _, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        sizeIcon.removeCallbacks(hideIcons)
-                        iconDownY = event.y
-                        iconStartValue = if (isSize) liveScale else liveAlpha
-                        longPressed = false
-                        icon.removeCallbacks(enterAdjust)
-                        icon.postDelayed(enterAdjust, 350)
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        if (longPressed) {
-                            val delta = ((iconDownY - event.y) * 0.2f).toInt()
-                            if (isSize) {
-                                liveScale = (iconStartValue + delta).coerceIn(10, 100)
-                                showHint("方块大小 $liveScale%")
-                            } else {
-                                liveAlpha = (iconStartValue + delta).coerceIn(30, 100)
-                                showHint("方块透明度 $liveAlpha%")
-                            }
-                            applyLive()
-                        }
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        icon.removeCallbacks(enterAdjust)
-                        icon.alpha = 0.85f
-                        if (longPressed) {
-                            // 设置完自动保存，下次打开直接就是这个界面
-                            saveContentScale(this@FloatService, liveScale)
-                            saveContentAlpha(this@FloatService, liveAlpha)
-                            applyContentSettings()
-                            showIcons()
-                        } else if (event.actionMasked == MotionEvent.ACTION_UP) {
-                            showHint(if (isSize) "长按住这个图标，上下拖调大小" else "长按住这个图标，上下拖调透明度")
-                            showIcons()
-                        }
-                    }
+        // 拉方块右下角：往外拉变大，往里推变小，方块保持正方形，松手自动保存大小
+        val cornerHandle = view.findViewById<View>(R.id.corner_handle)
+        adjustBarView = cornerHandle
+        var cornerDownRawX = 0f; var cornerDownRawY = 0f; var cornerStartSize = 0
+        cornerHandle.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    cornerDownRawX = event.rawX; cornerDownRawY = event.rawY
+                    cornerStartSize = params.width
+                    cornerHandle.alpha = 1f
                 }
-                true
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - cornerDownRawX
+                    val dy = event.rawY - cornerDownRawY
+                    val delta = ((dx + dy) / 2f).toInt()
+                    val dm = resources.displayMetrics
+                    val top = statusBarHeight()
+                    val bottom = dm.heightPixels - navBarHeight()
+                    val maxSize = minOf(dm.widthPixels - params.x, bottom - params.y)
+                        .coerceAtLeast(dp(120))
+                    val newSize = (cornerStartSize + delta).coerceIn(dp(120), maxSize)
+                    params.width = newSize; params.height = newSize
+                    runCatching { wm.updateViewLayout(view, params) }
+                    showHint("方块大小 ${newSize * 100 / dm.widthPixels}%")
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    cornerHandle.alpha = 0.6f
+                    savePanelBounds(this@FloatService, params.width, params.x, params.y)
+                    applyContentSettings()
+                }
             }
+            true
         }
-        bindIcon(sizeIcon, true)
-        bindIcon(alphaIcon, false)
         applyContentSettings()
 
         return view
