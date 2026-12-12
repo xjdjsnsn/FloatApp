@@ -340,8 +340,8 @@ class FloatService : Service() {
         if (panelParams == null) {
             // 窗口大小固定不变，拉角只调方块本身的比例，不动窗口，
             // 不然网页会按新窗口重排、地图被放大裁掉，只剩一部分
-            val w = (dm.widthPixels * 0.85).toInt()
-            val h = (availH * 0.75).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
+            val w = squarePx()
+            val h = squarePx()
             val savedX = getPanelX(this); val savedY = getPanelY(this)
             panelParams = WindowManager.LayoutParams(
                 w, h, overlayType(),
@@ -351,9 +351,9 @@ class FloatService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = if (savedX != -1) savedX.coerceIn(-w / 2, dm.widthPixels - w / 2)
-                    else (dm.widthPixels - w) / 2
-                y = if (savedY != -1) savedY.coerceIn(-h / 2, dm.heightPixels - h / 2)
+                x = if (savedX != -1) savedX.coerceIn(0, (screenW() - w).coerceAtLeast(0))
+                    else (screenW() - w) / 2
+                y = if (savedY != -1) savedY.coerceIn(0, (screenH() - h).coerceAtLeast(0))
                     else top + (availH - h) / 2
             }
         }
@@ -396,18 +396,18 @@ class FloatService : Service() {
     }
 
     // 按方块本身把位置夹回当前屏幕内：横屏/竖屏切换后方块也不会跑到屏幕外够不着
+    // 窗口本身就是方块大小：以前窗口占屏85%x75%、方块在正中间，
+    // 系统把大窗口夹在屏幕内，方块只能在中间一小块活动，横竖屏都一样
+    private fun squarePx(): Int =
+        (minOf(screenW(), screenH()) * getContentScale(this) / 100).coerceAtLeast(dp(60))
+
     private fun clampPanelToScreen() {
         val params = panelParams ?: return
-        val dm = resources.displayMetrics
-        // 横竖屏切换时窗口尺寸跟着当前屏幕走，不然横屏时窗口比屏幕还高、
-        // 右下角放大缩小键跑到屏幕外，横屏就调不了
-        params.width = (screenW() * 0.85).toInt()
-        params.height = (screenH() * 0.75).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
-        val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
-        val offX = (params.width - squarePx) / 2
-        val offY = (params.height - squarePx) / 2
-        params.x = params.x.coerceIn(-offX, (screenW() - squarePx - offX).coerceAtLeast(-offX))
-        params.y = params.y.coerceIn(-offY, (screenH() - squarePx - offY).coerceAtLeast(-offY))
+        val squarePx = squarePx()
+        params.width = squarePx
+        params.height = squarePx
+        params.x = params.x.coerceIn(0, (screenW() - squarePx).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (screenH() - squarePx).coerceAtLeast(0))
         if (panelView?.parent != null) {
             runCatching { wm.updateViewLayout(panelView, params) }
         }
@@ -428,9 +428,8 @@ class FloatService : Service() {
         val params = panelParams ?: return
         val bp = cornerButtonParams ?: return
         // 方块在窗口正中间，大小是窗口短边的 content_scale%，按钮贴在方块右下角里面
-        val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
-        bp.x = params.x + (params.width + squarePx) / 2 - dp(36)
-        bp.y = params.y + (params.height + squarePx) / 2 - dp(36)
+        bp.x = params.x + params.width - dp(36)
+        bp.y = params.y + params.height - dp(36)
         if (cornerButtonView?.parent != null) {
             runCatching { wm.updateViewLayout(cornerButtonView, bp) }
         }
@@ -493,26 +492,20 @@ class FloatService : Service() {
                     }
                     if ((mode == 1 || mode == 3) && moved && abs(dy) > abs(dx) && mode != 3) {
                         // 长按向下拉放大、向上推缩小，整个画面等比例缩放不裁掉
-                        val vminPx = minOf(params.width, params.height).coerceAtLeast(1)
+                        val vminPx = minOf(screenW(), screenH()).coerceAtLeast(1)
                         val deltaScale = ((dy * 100f) / vminPx).toInt()
                         val newScale = (startSize + deltaScale).coerceIn(10, 100)
                         saveContentScale(this@FloatService, newScale)
-                        webView?.evaluateJavascript(
-                            isolateMapJs(newScale, getContentAlpha(this@FloatService)), null)
+                        applyContentSettings()
                         updateCornerButtonPosition()
                         showHint("方块大小 $newScale%")
                     } else if (mode == 2 || mode == 3) {
                         // 按方块本身的位置限制：方块能滑到手机全屏任意位置，
                         // 外面的窗口可以伸出屏幕外，不再把方块卡在中间一小块范围
-                        val dm = resources.displayMetrics
-                        val squarePx = minOf(params.width, params.height) *
-                            getContentScale(this@FloatService) / 100
-                        val offX = (params.width - squarePx) / 2
-                        val offY = (params.height - squarePx) / 2
                         params.x = (startX + dx.toInt())
-                            .coerceIn(-offX, screenW() - squarePx - offX)
+                            .coerceIn(0, (screenW() - params.width).coerceAtLeast(0))
                         params.y = (startY + dy.toInt())
-                            .coerceIn(-offY, screenH() - squarePx - offY)
+                            .coerceIn(0, (screenH() - params.height).coerceAtLeast(0))
                         runCatching { wm.updateViewLayout(panelView, params) }
                         updateCornerButtonPosition()
                     }
@@ -558,8 +551,20 @@ class FloatService : Service() {
             webContainer?.setBackgroundColor(Color.TRANSPARENT)
             panelRoot?.setBackgroundColor(Color.TRANSPARENT)
             wv.settings.textZoom = 100
-            // 大小和透明度只下发给那个方块，不动整页
-            wv.evaluateJavascript(isolateMapJs(scale, alpha), null)
+            // 窗口就是方块大小，方块占满窗口，整图等比例缩放不裁掉
+            panelParams?.let { pp ->
+                val sq = squarePx()
+                if (pp.width != sq || pp.height != sq) {
+                    pp.width = sq; pp.height = sq
+                    pp.x = pp.x.coerceIn(0, (screenW() - sq).coerceAtLeast(0))
+                    pp.y = pp.y.coerceIn(0, (screenH() - sq).coerceAtLeast(0))
+                    if (panelView?.parent != null) {
+                        runCatching { wm.updateViewLayout(panelView, pp) }
+                    }
+                    updateCornerButtonPosition()
+                }
+            }
+            wv.evaluateJavascript(isolateMapJs(100, alpha), null)
         } else {
             wv.alpha = alpha / 100f
             panelRoot?.setBackgroundResource(R.drawable.bg_panel)
