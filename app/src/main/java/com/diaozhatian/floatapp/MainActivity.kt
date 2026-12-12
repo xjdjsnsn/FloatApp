@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
                     FloatService.roomAutofillJs(this@MainActivity)?.let {
                         view?.evaluateJavascript(it, null)
                     }
-                    view?.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
+                    // 预览直接显示网站整页内容，不做只显示方块的处理
                     checkEffective(0)
                 }
             }
@@ -420,7 +420,6 @@ class MainActivity : AppCompatActivity() {
             if (result != null && result.contains("yes")) {
                 roomEffective = true
                 effectivePill.text = "已生效"
-                previewWeb.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
                 refreshState()
             } else {
                 handler.postDelayed({ checkEffective(tries + 1) }, 800)

@@ -146,7 +146,7 @@ class FloatService : Service() {
                 "el.dispatchEvent(new Event('change',{bubbles:true}));}" +
                 "setTimeout(function(){var btns=document.querySelectorAll('button');" +
                 "for(var j=0;j<btns.length;j++){var t=btns[j].innerText||btns[j].textContent||'';" +
-                "if(/进入|加入|开始|连接|确定|join|enter|start|connect/i.test(t)){btns[j].click();break;}}},300);" +
+                "if(/进入|加入|开始|连接|确定|提交|join|enter|start|connect|submit/i.test(t)){btns[j].click();return;}}"var subs=document.querySelectorAll('input[type=submit],input[type=button]');for(var k=0;k<subs.length;k++){subs[k].click();return;}if(el.form){el.form.requestSubmit?el.form.requestSubmit():el.form.submit();}},300);" +
                 "break;}} }catch(e){} })('$room');"
         }
     fun isolateMapJs(scale: Int, alpha: Int): String {
@@ -584,12 +584,15 @@ class FloatService : Service() {
                         if (ENABLE_WS_WATCHDOG && url?.startsWith("http") == true) {
                             v?.evaluateJavascript(MainActivity.WS_WATCHDOG_JS, null)
                         }
-                        roomAutofillJs(this@FloatService)?.let { v?.evaluateJavascript(it, null) }
-                        // 换页后内容大小/透明度要重新下发，不然就回到默认
-                        // 地图是连上房间后才画出来的，晚 1 秒、2.5 秒再下发一次才抓得到方块
-                        applyContentSettings()
-                        handler.postDelayed({ applyContentSettings() }, 1000)
-                        handler.postDelayed({ applyContentSettings() }, 2500)
+                        // 自动填房间号并点进入，多试几次，网站慢一点也能连上房间
+                        for (delay in longArrayOf(0, 1000, 2500, 5000)) {
+                            handler.postDelayed({
+                                roomAutofillJs(this@FloatService)?.let { js ->
+                                    v?.evaluateJavascript(js, null)
+                                }
+                                applyContentSettings()
+                            }, delay)
+                        }
                     }
 
                     override fun onReceivedError(
