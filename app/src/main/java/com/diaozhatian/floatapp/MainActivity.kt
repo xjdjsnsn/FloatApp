@@ -253,8 +253,16 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 FloatService.saveRoom(this@MainActivity, room)
-                FloatService.instance?.reloadRoom()
-                Toast.makeText(this@MainActivity, "已记住房间号 $room", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "已进入房间 $room", Toast.LENGTH_SHORT).show()
+                if (FloatService.instance != null) {
+                    FloatService.instance?.reloadRoom()
+                    moveTaskToBack(true)
+                } else if (roomInput.text.toString().trim().isEmpty()) {
+                    Toast.makeText(this@MainActivity, "先输入房间号，再开启悬浮窗", Toast.LENGTH_SHORT).show()
+                    roomInput.requestFocus()
+                } else {
+                    requestOverlayAndStart()
+                }
             }
         })
         roomCard.addView(roomRow)
@@ -274,6 +282,9 @@ class MainActivity : AppCompatActivity() {
                     stopService(Intent(this@MainActivity, FloatService::class.java))
                     Toast.makeText(this@MainActivity, "悬浮窗已关闭", Toast.LENGTH_SHORT).show()
                     refreshState()
+                } else if (roomInput.text.toString().trim().isEmpty()) {
+                    Toast.makeText(this@MainActivity, "先输入房间号，再开启悬浮窗", Toast.LENGTH_SHORT).show()
+                    roomInput.requestFocus()
                 } else {
                     requestOverlayAndStart()
                 }
@@ -324,7 +335,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun startFloatService() {
         val room = roomInput.text.toString().trim()
-        if (room.isNotEmpty()) FloatService.saveRoom(this, room)
+        if (room.isEmpty()) {
+            Toast.makeText(this, "先输入房间号，再开启悬浮窗", Toast.LENGTH_SHORT).show()
+            roomInput.requestFocus()
+            return
+        }
+        FloatService.saveRoom(this, room)
         ContextCompat.startForegroundService(this, Intent(this, FloatService::class.java))
         Toast.makeText(this, "悬浮窗已开启，可返回桌面查看", Toast.LENGTH_SHORT).show()
         refreshState()

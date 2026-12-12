@@ -139,11 +139,11 @@ class FloatService : Service() {
                 "var el=inputs[i];" +
                 "var hay=((el.id||'')+' '+(el.name||'')+' '+(el.placeholder||'')+' '+(el.type||'')).toLowerCase();" +
                 "if(hay.indexOf('room')>=0||hay.indexOf('房间')>=0||el.type==='number'||(inputs.length===1&&(el.type==='text'||el.type==='')) ){" +
-                "if(el.value===room) return;" +
+                "if(el.value!==room){" +
                 "var setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;" +
                 "setter.call(el,room);" +
                 "el.dispatchEvent(new Event('input',{bubbles:true}));" +
-                "el.dispatchEvent(new Event('change',{bubbles:true}));" +
+                "el.dispatchEvent(new Event('change',{bubbles:true}));}" +
                 "setTimeout(function(){var btns=document.querySelectorAll('button');" +
                 "for(var j=0;j<btns.length;j++){var t=btns[j].innerText||btns[j].textContent||'';" +
                 "if(/进入|加入|开始|连接|确定|join|enter|start|connect/i.test(t)){btns[j].click();break;}}},300);" +
@@ -236,10 +236,7 @@ class FloatService : Service() {
         ballView?.let { runCatching { wm.removeView(it) } }
         ballView = null
         hideMenu()
-        webView?.let {
-            if (it.url != "about:blank") it.loadUrl("about:blank")
-        }
-        webViewNeedsReload = true
+        // 不卸载网页：WebView 和房间连接一直保持，再打开 App 不卡顿、不重连
     }
 
     fun onAppBackground() {
@@ -318,19 +315,15 @@ class FloatService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = if (savedX >= 0) savedX.coerceIn(0, (dm.widthPixels - w).coerceAtLeast(0))
+                x = if (savedX != -1) savedX.coerceIn(-w / 2, dm.widthPixels - w / 2)
                     else (dm.widthPixels - w) / 2
-                y = if (savedY >= 0) savedY.coerceIn(top, (bottom - h).coerceAtLeast(top))
+                y = if (savedY != -1) savedY.coerceIn(-h / 2, dm.heightPixels - h / 2)
                     else top + (availH - h) / 2
             }
         }
         if (panelView == null) panelView = createPanel(panelParams!!)
         if (panelView?.parent == null) {
             wm.addView(panelView, panelParams)
-            if (webViewNeedsReload) {
-                webView?.loadUrl(roomUrl(this))
-                webViewNeedsReload = false
-            }
         }
         showCornerButton()
     }
@@ -443,13 +436,17 @@ class FloatService : Service() {
                         updateCornerButtonPosition()
                         showHint("方块大小 $newScale%")
                     } else if (mode == 2) {
+                        // 按方块本身的位置限制：方块能滑到手机全屏任意位置，
+                        // 外面的窗口可以伸出屏幕外，不再把方块卡在中间一小块范围
                         val dm = resources.displayMetrics
-                        val top = statusBarHeight()
-                        val bottom = dm.heightPixels - navBarHeight()
-                        val maxX = (dm.widthPixels - params.width).coerceAtLeast(0)
-                        val maxY = (bottom - params.height).coerceAtLeast(top)
-                        params.x = (startX + dx.toInt()).coerceIn(0, maxX)
-                        params.y = (startY + dy.toInt()).coerceIn(top, maxY)
+                        val squarePx = minOf(params.width, params.height) *
+                            getContentScale(this@FloatService) / 100
+                        val offX = (params.width - squarePx) / 2
+                        val offY = (params.height - squarePx) / 2
+                        params.x = (startX + dx.toInt())
+                            .coerceIn(-offX, dm.widthPixels - squarePx - offX)
+                        params.y = (startY + dy.toInt())
+                            .coerceIn(-offY, dm.heightPixels - squarePx - offY)
                         runCatching { wm.updateViewLayout(panelView, params) }
                         updateCornerButtonPosition()
                     }
