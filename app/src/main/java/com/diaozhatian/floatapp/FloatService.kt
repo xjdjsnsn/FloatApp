@@ -372,8 +372,8 @@ class FloatService : Service() {
             val btn = android.widget.ImageView(this).apply {
                 setImageResource(android.R.drawable.ic_menu_crop)
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                // 放大缩小键固定在方块右下角，一直显现，不自动隐藏
-                alpha = 0.25f
+                // 小键在方块右下角，平时隐藏，点一下显现，3秒没操作自动隐藏
+                alpha = 0f
                 val pad = dp(5)
                 setPadding(pad, pad, pad, pad)
                 contentDescription = "长按拖动拉角调大小"
@@ -446,19 +446,20 @@ class FloatService : Service() {
             h.visibility = View.VISIBLE
             h.postDelayed({ h.visibility = View.GONE }, 900)
         }
+        // 小键集成：长按后拖动整个地图，长按向下拉等比例放大、向上推缩小
         val enterResize = Runnable {
             if (mode == 0) {
                 mode = 1
-                btn.alpha = 0.25f
-                showHint("拉动调大小 ${getContentScale(this@FloatService)}%")
+                btn.alpha = 0.45f
+                showHint("长按拖动地图，向下拉放大、向上推缩小")
             }
         }
-        // 随意拖动：按钮显现后直接拖就是移动方块；长按住不动再拖才是拉角调大小
         val enterMove = Runnable { }
-        val hideButton = Runnable { }
+        val hideButton = Runnable { if (mode == 0) btn.alpha = 0f }
         fun showButtonFor3s() {
-            // 固定显现，不自动隐藏
-            btn.alpha = 0.25f
+            btn.alpha = 0.45f
+            btn.removeCallbacks(hideButton)
+            btn.postDelayed(hideButton, 3000)
         }
         var revealOnlyTouch = false
         btn.setOnTouchListener { _, event ->
@@ -482,19 +483,23 @@ class FloatService : Service() {
                         // 直接拖就是随意移动整个方块
                         mode = 2
                         btn.removeCallbacks(enterResize)
-                        btn.alpha = 0.25f
+                        btn.alpha = 0.45f
                     }
-                    if (mode == 1 && moved) {
-                        // 拉角只调方块比例，窗口不动，整个画面等比例放大缩小，不裁掉
+                    if (mode == 1 && moved && abs(dy) <= abs(dx)) {
+                        // 长按横向/斜向拖动整个地图
+                        mode = 3
+                    }
+                    if ((mode == 1 || mode == 3) && moved && abs(dy) > abs(dx) && mode != 3) {
+                        // 长按向下拉放大、向上推缩小，整个画面等比例缩放不裁掉
                         val vminPx = minOf(params.width, params.height).coerceAtLeast(1)
-                        val deltaScale = (((dx + dy) / 2f) * 100f / vminPx).toInt()
+                        val deltaScale = ((dy * 100f) / vminPx).toInt()
                         val newScale = (startSize + deltaScale).coerceIn(10, 100)
                         saveContentScale(this@FloatService, newScale)
                         webView?.evaluateJavascript(
                             isolateMapJs(newScale, getContentAlpha(this@FloatService)), null)
                         updateCornerButtonPosition()
                         showHint("方块大小 $newScale%")
-                    } else if (mode == 2) {
+                    } else if (mode == 2 || mode == 3) {
                         // 按方块本身的位置限制：方块能滑到手机全屏任意位置，
                         // 外面的窗口可以伸出屏幕外，不再把方块卡在中间一小块范围
                         val dm = resources.displayMetrics
@@ -514,7 +519,7 @@ class FloatService : Service() {
                     btn.removeCallbacks(enterResize)
                     btn.removeCallbacks(enterMove)
                     if (mode == 0 && !revealOnlyTouch && event.actionMasked == MotionEvent.ACTION_UP) {
-                        showHint("直接拖移动方块，长按住拖拉角调大小")
+                        showHint("长按拖动地图，向下拉放大、向上推缩小")
                     } else if (mode != 0) {
                         savePanelBounds(this@FloatService, params.width, params.x, params.y)
                         applyContentSettings()
