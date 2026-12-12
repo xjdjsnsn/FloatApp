@@ -57,7 +57,7 @@ class MainActivity : AppCompatActivity() {
             this.text = text
             textSize = size
             setTextColor(Color.parseColor(color))
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            if (bold) setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         }
     }
 
@@ -82,7 +82,6 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         })
         titleRow.addView(label("FLOAT", 11f, "#B08D57", bold = true).apply {
-            letterSpacing = 0.3f
         })
         root.addView(titleRow)
         root.addView(label("悬浮地图 · 只显示方块", 13f, "#7A837C").apply {
@@ -94,7 +93,6 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBg("#FFFEFA", 20, "#E8DFC9")
-            elevation = dp(3).toFloat()
             setPadding(dp(16), dp(18), dp(16), dp(10))
         }
         root.addView(card)
@@ -104,7 +102,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         statusPill = label("已停止", 13f, "#8A6D35").apply {
-            background = roundedBg("#F1E7D2", 999, "#E3D3AC")
+            background = roundedBg("#F1E7D2", 24, "#E3D3AC")
             setPadding(dp(12), dp(5), dp(12), dp(5))
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 marginEnd = dp(12)
@@ -160,8 +158,6 @@ class MainActivity : AppCompatActivity() {
         alphaSeek = SeekBar(this).apply {
             this.max = 80
             this.progress = FloatService.getContentAlpha(this@MainActivity) - 20
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#123B33"))
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#123B33"))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     if (!fromUser) return
@@ -193,8 +189,6 @@ class MainActivity : AppCompatActivity() {
         scaleSeek = SeekBar(this).apply {
             this.max = 90
             this.progress = FloatService.getContentScale(this@MainActivity) - 10
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#123B33"))
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#123B33"))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     if (!fromUser) return
@@ -218,7 +212,6 @@ class MainActivity : AppCompatActivity() {
         val roomCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBg("#FFFEFA", 20, "#E8DFC9")
-            elevation = dp(3).toFloat()
             setPadding(dp(16), dp(16), dp(16), dp(16))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = dp(14)
@@ -251,7 +244,7 @@ class MainActivity : AppCompatActivity() {
             text = "进入房间"
             background = roundedBg("#EEF2EC", 12, "#C9D4CC")
             setTextColor(Color.parseColor("#123B33"))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             setPadding(dp(16), dp(11), dp(16), dp(11))
             setOnClickListener {
                 val room = roomInput.text.toString().trim()
@@ -268,12 +261,10 @@ class MainActivity : AppCompatActivity() {
 
         startBtn = Button(this).apply {
             text = "开启悬浮窗"
-            background = roundedBg("#123B33", 999)
+            background = roundedBg("#123B33", 28)
             setTextColor(Color.parseColor("#F3EAD8"))
             textSize = 16f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            letterSpacing = 0.05f
-            elevation = dp(4).toFloat()
+            setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
             setPadding(dp(28), dp(14), dp(28), dp(14))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 topMargin = dp(16)
