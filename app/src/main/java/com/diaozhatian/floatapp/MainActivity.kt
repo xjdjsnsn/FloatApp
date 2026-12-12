@@ -125,8 +125,8 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
         }
         val alphaSeek = SeekBar(this).apply {
-            max = 70
-            progress = FloatService.getContentAlpha(this@MainActivity) - 30
+            this.max = 70
+            this.progress = FloatService.getContentAlpha(this@MainActivity) - 30
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 marginStart = 10
                 marginEnd = 10
