@@ -305,24 +305,23 @@ class FloatService : Service() {
         val availH = (bottom - top).coerceAtLeast(dp(MIN_PANEL_H_DP))
 
         if (panelParams == null) {
-            // 方块窗口本身就是正方形，大小就是方块大小；上次拉好的大小和位置直接恢复
-            val defaultSize = minOf((dm.widthPixels * 0.85).toInt(), (availH * 0.75).toInt())
-                .coerceAtLeast(dp(160))
-            val savedSize = getPanelSize(this)
-            val size = if (savedSize > 0) savedSize.coerceIn(dp(120), dm.widthPixels) else defaultSize
+            // 窗口大小固定不变，拉角只调方块本身的比例，不动窗口，
+            // 不然网页会按新窗口重排、地图被放大裁掉，只剩一部分
+            val w = (dm.widthPixels * 0.85).toInt()
+            val h = (availH * 0.75).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
             val savedX = getPanelX(this); val savedY = getPanelY(this)
             panelParams = WindowManager.LayoutParams(
-                size, size, overlayType(),
+                w, h, overlayType(),
                 // 方块本身不吃触摸：手指在方块上滑动直接穿过去，不影响底下屏幕滑动
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = if (savedX >= 0) savedX.coerceIn(0, (dm.widthPixels - size).coerceAtLeast(0))
-                    else (dm.widthPixels - size) / 2
-                y = if (savedY >= 0) savedY.coerceIn(top, (bottom - size).coerceAtLeast(top))
-                    else top + (availH - size) / 2
+                x = if (savedX >= 0) savedX.coerceIn(0, (dm.widthPixels - w).coerceAtLeast(0))
+                    else (dm.widthPixels - w) / 2
+                y = if (savedY >= 0) savedY.coerceIn(top, (bottom - h).coerceAtLeast(top))
+                    else top + (availH - h) / 2
             }
         }
         if (panelView == null) panelView = createPanel(panelParams!!)
@@ -369,8 +368,10 @@ class FloatService : Service() {
     private fun updateCornerButtonPosition() {
         val params = panelParams ?: return
         val bp = cornerButtonParams ?: return
-        bp.x = params.x + params.width - dp(28)
-        bp.y = params.y + params.height - dp(28)
+        // 方块在窗口正中间，大小是窗口短边的 content_scale%，按钮贴在方块右下角里面
+        val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
+        bp.x = params.x + (params.width + squarePx) / 2 - dp(28)
+        bp.y = params.y + (params.height + squarePx) / 2 - dp(28)
         if (cornerButtonView?.parent != null) {
             runCatching { wm.updateViewLayout(cornerButtonView, bp) }
         }
@@ -392,8 +393,7 @@ class FloatService : Service() {
             if (mode == 0) {
                 mode = 1
                 btn.alpha = 0.9f
-                val dm = resources.displayMetrics
-                showHint("拉动调大小 ${((panelParams?.width ?: 0) * 100 / dm.widthPixels)}%")
+                showHint("拉动调大小 ${getContentScale(this@FloatService)}%")
             }
         }
         // 随意拖动：按钮显现后直接拖就是移动方块；长按住不动再拖才是拉角调大小
@@ -410,7 +410,7 @@ class FloatService : Service() {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX; downRawY = event.rawY
-                    startSize = params.width; startX = params.x; startY = params.y
+                    startSize = getContentScale(this@FloatService); startX = params.x; startY = params.y
                     mode = 0; moved = false
                     revealOnlyTouch = btn.alpha == 0f
                     showButtonFor3s()
@@ -429,17 +429,15 @@ class FloatService : Service() {
                         btn.alpha = 0.9f
                     }
                     if (mode == 1 && moved) {
-                        btn.removeCallbacks(enterMove)
-                        val dm = resources.displayMetrics
-                        val bottom = dm.heightPixels - navBarHeight()
-                        val maxSize = minOf(dm.widthPixels - params.x, bottom - params.y)
-                            .coerceAtLeast(dp(120))
-                        val newSize = (startSize + ((dx + dy) / 2f).toInt())
-                            .coerceIn(dp(120), maxSize)
-                        params.width = newSize; params.height = newSize
-                        runCatching { wm.updateViewLayout(panelView, params) }
+                        // 拉角只调方块比例，窗口不动，整个画面等比例放大缩小，不裁掉
+                        val vminPx = minOf(params.width, params.height).coerceAtLeast(1)
+                        val deltaScale = (((dx + dy) / 2f) * 100f / vminPx).toInt()
+                        val newScale = (startSize + deltaScale).coerceIn(10, 100)
+                        saveContentScale(this@FloatService, newScale)
+                        webView?.evaluateJavascript(
+                            isolateMapJs(newScale, getContentAlpha(this@FloatService)), null)
                         updateCornerButtonPosition()
-                        showHint("方块大小 ${newSize * 100 / dm.widthPixels}%")
+                        showHint("方块大小 $newScale%")
                     } else if (mode == 2) {
                         val dm = resources.displayMetrics
                         val top = statusBarHeight()
@@ -500,7 +498,6 @@ class FloatService : Service() {
             "document.body.style.overflow='hidden';" +
             "el.style.position='fixed';el.style.left='50%';el.style.top='50%';" +
             "el.style.transform='translate(-50%,-50%) scale('+(scale/100)+')';el.style.margin='0';el.style.zIndex='9999';" +
-            "el.style.zoom=(scale/100);" +
             "el.style.width='100vmin';el.style.height='100vmin';" +
             "el.style.maxWidth='100vw';el.style.maxHeight='100vh';el.style.opacity=(alpha/100);" +
             "var btn=document.getElementById('__float_adjust_btn');" +
@@ -632,7 +629,6 @@ class FloatService : Service() {
         // v1.9：方块本身不吃触摸，滑动直接穿过去，不影响底下屏幕滑动。
         // 只有右下角里面那个很小的隐藏按钮吃触摸（单独的小窗口，见 showCornerButton），
         // 长按它拉角调大小，长按不动进入移动。透明度在主界面里调。
-        saveContentScale(this, 100)
         applyContentSettings()
 
         return view
