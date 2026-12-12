@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(24))
+            setPadding(dp(18), dp(20), dp(18), dp(20))
         }
         scroll.addView(root)
 
@@ -87,7 +87,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
         }
-        titleRow.addView(label("吊炸天", 29f, "#18201C", bold = true).apply {
+        titleRow.addView(label("吊炸天", 26f, "#18201C", bold = true).apply {
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         })
         titleRow.addView(label("FLOAT", 11f, "#B08D57", bold = true).apply {
@@ -95,18 +95,19 @@ class MainActivity : AppCompatActivity() {
         root.addView(titleRow)
         root.addView(label("悬浮地图", 13f, "#7A837C").apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                topMargin = dp(4); bottomMargin = dp(16)
+                topMargin = dp(2); bottomMargin = dp(8)
             }
         })
 
 
         // 效果预览：占界面约三分之一，装的是网站本身，生效后才能开启悬浮窗
+        // 预览白色底淡化掉，只留中间方块地图图
         val previewCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBg("#FFFEFA", 20, "#E8DFC9")
-            setPadding(dp(14), dp(14), dp(14), dp(12))
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(dp(4), dp(4), dp(4), dp(2))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                bottomMargin = dp(14)
+                bottomMargin = dp(8)
             }
         }
         root.addView(previewCard)
@@ -123,9 +124,9 @@ class MainActivity : AppCompatActivity() {
         }
         previewRow.addView(effectivePill)
         previewCard.addView(previewRow)
-        val previewSize = (resources.displayMetrics.widthPixels * 0.58).toInt()
+        val previewSize = (resources.displayMetrics.widthPixels * 0.52).toInt()
         previewWeb = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#EEF2EC"))
+            setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
@@ -159,17 +160,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         previewCard.addView(previewWeb)
-        previewCard.addView(label("显示“已生效”后才能开启悬浮窗", 13f, "#7A837C").apply {
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = dp(10)
-            }
-        })
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBg("#FFFEFA", 20, "#E8DFC9")
-            setPadding(dp(16), dp(18), dp(16), dp(10))
+            setPadding(dp(16), dp(14), dp(16), dp(8))
         }
         root.addView(card)
 
@@ -414,7 +409,7 @@ class MainActivity : AppCompatActivity() {
     private fun updatePreviewSize(scale: Int) {
         if (!::previewWeb.isInitialized) return
         val size = (resources.displayMetrics.widthPixels *
-            (0.15f + 0.43f * scale / 100f)).toInt()
+            (0.14f + 0.38f * scale / 100f)).toInt()
         previewWeb.layoutParams = LinearLayout.LayoutParams(size, size).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             topMargin = dp(10)
