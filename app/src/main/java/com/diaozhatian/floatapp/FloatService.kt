@@ -173,9 +173,13 @@ class FloatService : Service() {
             "document.body.style.background='transparent';document.body.style.margin='0';" +
             "document.body.style.overflow='hidden';" +
             "el.style.position='fixed';el.style.left='50%';el.style.top='50%';" +
-            "el.style.transform='translate(-50%,-50%) scale('+(scale/100)+')';el.style.margin='0';el.style.zIndex='9999';" +
-            "el.style.width='100vmin';el.style.height='100vmin';" +
-            "el.style.maxWidth='100vw';el.style.maxHeight='100vh';el.style.opacity=(alpha/100);" +
+            // 地图按固定1000px画布等比例缩放到窗口大小，整图对齐预览图，
+            // 缩小窗口时整图一起缩小，不会只剩一小块被裁掉
+            "var fit=Math.min(window.innerWidth,window.innerHeight)/1000*(scale/100);" +
+            "el.style.transform='translate(-50%,-50%) scale('+fit+')';" +
+            "el.style.transformOrigin='center center';el.style.margin='0';el.style.zIndex='9999';" +
+            "el.style.width='1000px';el.style.height='1000px';" +
+            "el.style.maxWidth='none';el.style.maxHeight='none';el.style.opacity=(alpha/100);" +
             "var btn=document.getElementById('__float_adjust_btn');" +
             "if(btn)btn.style.display='none';return true;}" +
             "var ok=false;var tries=0;" +
