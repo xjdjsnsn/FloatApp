@@ -149,6 +149,44 @@ class FloatService : Service() {
                 "if(/进入|加入|开始|连接|确定|join|enter|start|connect/i.test(t)){btns[j].click();break;}}},300);" +
                 "break;}} }catch(e){} })('$room');"
         }
+    fun isolateMapJs(scale: Int, alpha: Int): String {
+        return "(function(scale,alpha){try{" +
+            "function findMap(){var best=null,bestArea=0;" +
+            "var cands=document.querySelectorAll('canvas,img,svg,[id*=map],[class*=map]');" +
+            "for(var i=0;i<cands.length;i++){var el=cands[i];var r=el.getBoundingClientRect();" +
+            "if(r.width<120||r.height<120)continue;" +
+            "var ratio=r.width/r.height;if(ratio<0.7||ratio>1.4)continue;" +
+            "var area=r.width*r.height;if(area>bestArea){bestArea=area;best=el;}}" +
+            "if(best)return best;" +
+            "var cs=document.querySelectorAll('canvas');" +
+            "for(var j=0;j<cs.length;j++){var r2=cs[j].getBoundingClientRect();" +
+            "if(r2.width*r2.height>bestArea){bestArea=r2.width*r2.height;best=cs[j];}}" +
+            "return best;}" +
+            "function apply(el){if(!el)return false;" +
+            "window.__mapEl=el;" +
+            "var p=el;while(p&&p!==document.body){var sibs=p.parentNode?p.parentNode.children:[];" +
+            "for(var k=0;k<sibs.length;k++){if(sibs[k]!==p)sibs[k].style.display='none';}p.style.background='transparent';p=p.parentNode;}" +
+            "document.documentElement.style.background='transparent';" +
+            "document.body.style.background='transparent';document.body.style.margin='0';" +
+            "document.body.style.overflow='hidden';" +
+            "el.style.position='fixed';el.style.left='50%';el.style.top='50%';" +
+            "el.style.transform='translate(-50%,-50%) scale('+(scale/100)+')';el.style.margin='0';el.style.zIndex='9999';" +
+            "el.style.width='100vmin';el.style.height='100vmin';" +
+            "el.style.maxWidth='100vw';el.style.maxHeight='100vh';el.style.opacity=(alpha/100);" +
+            "var btn=document.getElementById('__float_adjust_btn');" +
+            "if(!btn){btn=document.createElement('div');btn.id='__float_adjust_btn';btn.textContent='\\u2699';" +
+            "btn.style.cssText='position:fixed;width:36px;height:36px;line-height:36px;text-align:center;font-size:20px;color:#fff;background:rgba(0,0,0,0.4);border-radius:50%;z-index:10000;';" +
+            "btn.onclick=function(){try{if(window.FloatApp)window.FloatApp.toggleAdjust();}catch(e){}};" +
+            "document.body.appendChild(btn);}" +
+            "var r=el.getBoundingClientRect();" +
+            "btn.style.left=(r.right-44)+'px';btn.style.top=(r.bottom-44)+'px';btn.style.display='block';return true;}" +
+            "var ok=false;var tries=0;" +
+            "function tick(){var el=window.__mapEl||findMap();if(el){ok=apply(el);}" +
+            "tries++;if(!ok&&tries<12)setTimeout(tick,800);}" +
+            "tick();return ok;}catch(e){}})(" + scale + "," + alpha + ");"
+    }
+
+
         @Volatile var isAppForeground = false
         var instance: FloatService? = null
 
@@ -477,43 +515,6 @@ class FloatService : Service() {
     // 找方块的方法：先找最大的正方形 canvas（地图一般是 canvas 画的），没有就找
     // id/class 带 map 的元素，再没有就找最大的正方形 img/svg。地图是 WebSocket 连上、
     // 晚一点才画出来的，所以这段 JS 会每 800ms 重试一次、持续约 10 秒；找不到就显示整页。
-    private fun isolateMapJs(scale: Int, alpha: Int): String {
-        return "(function(scale,alpha){try{" +
-            "function findMap(){var best=null,bestArea=0;" +
-            "var cands=document.querySelectorAll('canvas,img,svg,[id*=map],[class*=map]');" +
-            "for(var i=0;i<cands.length;i++){var el=cands[i];var r=el.getBoundingClientRect();" +
-            "if(r.width<120||r.height<120)continue;" +
-            "var ratio=r.width/r.height;if(ratio<0.7||ratio>1.4)continue;" +
-            "var area=r.width*r.height;if(area>bestArea){bestArea=area;best=el;}}" +
-            "if(best)return best;" +
-            "var cs=document.querySelectorAll('canvas');" +
-            "for(var j=0;j<cs.length;j++){var r2=cs[j].getBoundingClientRect();" +
-            "if(r2.width*r2.height>bestArea){bestArea=r2.width*r2.height;best=cs[j];}}" +
-            "return best;}" +
-            "function apply(el){if(!el)return false;" +
-            "window.__mapEl=el;" +
-            "var p=el;while(p&&p!==document.body){var sibs=p.parentNode?p.parentNode.children:[];" +
-            "for(var k=0;k<sibs.length;k++){if(sibs[k]!==p)sibs[k].style.display='none';}p.style.background='transparent';p=p.parentNode;}" +
-            "document.documentElement.style.background='transparent';" +
-            "document.body.style.background='transparent';document.body.style.margin='0';" +
-            "document.body.style.overflow='hidden';" +
-            "el.style.position='fixed';el.style.left='50%';el.style.top='50%';" +
-            "el.style.transform='translate(-50%,-50%) scale('+(scale/100)+')';el.style.margin='0';el.style.zIndex='9999';" +
-            "el.style.width='100vmin';el.style.height='100vmin';" +
-            "el.style.maxWidth='100vw';el.style.maxHeight='100vh';el.style.opacity=(alpha/100);" +
-            "var btn=document.getElementById('__float_adjust_btn');" +
-            "if(!btn){btn=document.createElement('div');btn.id='__float_adjust_btn';btn.textContent='\\u2699';" +
-            "btn.style.cssText='position:fixed;width:36px;height:36px;line-height:36px;text-align:center;font-size:20px;color:#fff;background:rgba(0,0,0,0.4);border-radius:50%;z-index:10000;';" +
-            "btn.onclick=function(){try{if(window.FloatApp)window.FloatApp.toggleAdjust();}catch(e){}};" +
-            "document.body.appendChild(btn);}" +
-            "var r=el.getBoundingClientRect();" +
-            "btn.style.left=(r.right-44)+'px';btn.style.top=(r.bottom-44)+'px';btn.style.display='block';return true;}" +
-            "var ok=false;var tries=0;" +
-            "function tick(){var el=window.__mapEl||findMap();if(el){ok=apply(el);}" +
-            "tries++;if(!ok&&tries<12)setTimeout(tick,800);}" +
-            "tick();return ok;}catch(e){}})(" + scale + "," + alpha + ");"
-    }
-
     // 主界面调透明度时也会调这个，让悬浮方块马上跟着变
     fun applyContentSettings() {
         val wv = webView ?: return

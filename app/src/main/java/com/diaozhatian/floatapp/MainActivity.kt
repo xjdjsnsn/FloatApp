@@ -18,6 +18,11 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.FrameLayout
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -32,6 +37,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var alphaValue: TextView
     private lateinit var scaleSeek: SeekBar
     private lateinit var scaleValue: TextView
+    private lateinit var previewWeb: WebView
+    private lateinit var effectivePill: TextView
+    private var roomEffective = false
+    private val handler = Handler(Looper.getMainLooper())
 
     private val overlayLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -84,9 +93,64 @@ class MainActivity : AppCompatActivity() {
         titleRow.addView(label("FLOAT", 11f, "#B08D57", bold = true).apply {
         })
         root.addView(titleRow)
-        root.addView(label("悬浮地图 · 只显示方块", 13f, "#7A837C").apply {
+        root.addView(label("悬浮地图", 13f, "#7A837C").apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 topMargin = dp(4); bottomMargin = dp(16)
+            }
+        })
+
+
+        // 效果预览：占界面约三分之一，装的是网站本身，生效后才能开启悬浮窗
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBg("#FFFEFA", 20, "#E8DFC9")
+            setPadding(dp(14), dp(14), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(14)
+            }
+        }
+        root.addView(previewCard)
+        val previewRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        previewRow.addView(label("效果预览", 16f, "#18201C", bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        })
+        effectivePill = label("未生效", 13f, "#8A6D35").apply {
+            background = roundedBg("#F1E7D2", 24, "#E3D3AC")
+            setPadding(dp(11), dp(4), dp(11), dp(4))
+        }
+        previewRow.addView(effectivePill)
+        previewCard.addView(previewRow)
+        val previewSize = (resources.displayMetrics.widthPixels * 0.58).toInt()
+        previewWeb = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#EEF2EC"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (url == null || url == "about:blank") return
+                    FloatService.roomAutofillJs(this@MainActivity)?.let {
+                        view?.evaluateJavascript(it, null)
+                    }
+                    view?.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
+                    checkEffective(0)
+                }
+            }
+            layoutParams = LinearLayout.LayoutParams(previewSize, previewSize).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(10)
+            }
+        }
+        previewCard.addView(previewWeb)
+        previewCard.addView(label("显示“已生效”后才能开启悬浮窗", 13f, "#7A837C").apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = dp(10)
             }
         })
 
@@ -300,6 +364,8 @@ class MainActivity : AppCompatActivity() {
         val running = FloatService.instance != null
         statusPill.text = if (running) "运行中" else "已停止"
         startBtn.text = if (running) "关闭悬浮窗" else "开启悬浮窗"
+        startBtn.isEnabled = running || roomEffective
+        startBtn.background = roundedBg(if (running || roomEffective) "#123B33" else "#B9C0BA", 28)
         if (Settings.canDrawOverlays(this)) {
             permissionHint.text = "已授予悬浮窗权限"
             permissionHint.setTextColor(Color.parseColor("#4E7A67"))
@@ -317,6 +383,10 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         FloatService.isAppForeground = true
         FloatService.instance?.onAppForeground()
+        if (!roomEffective && FloatService.getRoom(this).isNotEmpty() &&
+            (previewWeb.url == null || previewWeb.url == "about:blank")) {
+            loadPreview()
+        }
         refreshState()
     }
 
@@ -324,6 +394,38 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         FloatService.isAppForeground = false
         FloatService.instance?.onAppBackground()
+    }
+
+
+    private fun loadPreview() {
+        roomEffective = false
+        effectivePill.text = "生效中"
+        refreshState()
+        previewWeb.loadUrl(FloatService.roomUrl(this))
+    }
+
+    private fun checkEffective(tries: Int) {
+        if (tries > 20) {
+            if (!roomEffective) {
+                effectivePill.text = "未生效"
+                refreshState()
+            }
+            return
+        }
+        previewWeb.evaluateJavascript(
+            "(function(){var els=document.querySelectorAll('canvas,img,svg,[id*=map],[class*=map]');" +
+                "for(var i=0;i<els.length;i++){var r=els[i].getBoundingClientRect();" +
+                "if(r.width>80&&r.height>80)return 'yes';}return 'no';})()"
+        ) { result ->
+            if (result != null && result.contains("yes")) {
+                roomEffective = true
+                effectivePill.text = "已生效"
+                previewWeb.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
+                refreshState()
+            } else {
+                handler.postDelayed({ checkEffective(tries + 1) }, 800)
+            }
+        }
     }
 
     private fun requestOverlayAndStart() {
@@ -340,8 +442,13 @@ class MainActivity : AppCompatActivity() {
             roomInput.requestFocus()
             return
         }
+        if (!roomEffective) {
+            Toast.makeText(this, "等效果预览显示已生效后，再开启悬浮窗", Toast.LENGTH_SHORT).show()
+            return
+        }
         FloatService.saveRoom(this, room)
         ContextCompat.startForegroundService(this, Intent(this, FloatService::class.java))
+        previewWeb.loadUrl("about:blank")
         Toast.makeText(this, "悬浮窗已开启，可返回桌面查看", Toast.LENGTH_SHORT).show()
         refreshState()
         moveTaskToBack(true)
