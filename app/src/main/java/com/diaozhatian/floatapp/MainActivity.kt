@@ -21,6 +21,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -97,6 +99,53 @@ class MainActivity : AppCompatActivity() {
         }
         roomBar.addView(enterBtn)
         root.addView(roomBar)
+
+        // 方块透明度就在打开 App 的主界面里调：拖滑条实时生效并自动保存，
+        // 悬浮窗开着的话方块马上跟着变，下次打开直接就是这个透明度
+        val alphaBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass)
+            setPadding(12, 10, 12, 10)
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = 10
+            }
+        }
+        val alphaLabel = TextView(this).apply {
+            text = "方块透明度"
+            setTextColor(Color.parseColor("#333333"))
+            textSize = 14f
+        }
+        alphaBar.addView(alphaLabel)
+        val alphaValue = TextView(this).apply {
+            text = "${FloatService.getContentAlpha(this@MainActivity)}%"
+            setTextColor(Color.parseColor("#333333"))
+            textSize = 14f
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+        }
+        val alphaSeek = SeekBar(this).apply {
+            max = 70
+            progress = FloatService.getContentAlpha(this@MainActivity) - 30
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                marginStart = 10
+                marginEnd = 10
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val alpha = (p + 30).coerceIn(30, 100)
+                    FloatService.saveContentAlpha(this@MainActivity, alpha)
+                    alphaValue.text = "$alpha%"
+                    FloatService.instance?.applyContentSettings()
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+        alphaBar.addView(alphaSeek)
+        alphaBar.addView(alphaValue)
+        root.addView(alphaBar)
 
         val frame = FrameLayout(this)
 
