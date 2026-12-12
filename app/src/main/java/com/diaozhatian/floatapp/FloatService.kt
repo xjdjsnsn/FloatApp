@@ -186,6 +186,8 @@ class FloatService : Service() {
     private var savedPanelBounds: Rect? = null
     private var panelAnimator: ValueAnimator? = null
 
+    private var cornerButtonView: View? = null
+    private var cornerButtonParams: WindowManager.LayoutParams? = null
     private var menuMask: View? = null
     private var menuView: View? = null
     private var adjustBarView: View? = null
@@ -222,12 +224,14 @@ class FloatService : Service() {
         pendingClick = null
         hideMenu()
         ballView?.let { runCatching { wm.removeView(it) } }
+        cornerButtonView?.let { runCatching { wm.removeView(it) } }
         panelView?.let { runCatching { wm.removeView(it) } }
         webView?.apply { stopLoading(); destroy() }
         webView = null; ballView = null; panelView = null; progressBar = null
     }
 
     fun onAppForeground() {
+        cornerButtonView?.let { if (it.parent != null) runCatching { wm.removeView(it) } }
         panelView?.let { if (it.parent != null) runCatching { wm.removeView(it) } }
         ballView?.let { runCatching { wm.removeView(it) } }
         ballView = null
@@ -309,7 +313,9 @@ class FloatService : Service() {
             val savedX = getPanelX(this); val savedY = getPanelY(this)
             panelParams = WindowManager.LayoutParams(
                 size, size, overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                // 方块本身不吃触摸：手指在方块上滑动直接穿过去，不影响底下屏幕滑动
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -326,6 +332,127 @@ class FloatService : Service() {
                 webView?.loadUrl(roomUrl(this))
                 webViewNeedsReload = false
             }
+        }
+        showCornerButton()
+    }
+
+    // 方块右下角里面一个很小的隐藏按钮：只有它吃触摸，方块其他地方全部穿透，
+    // 不影响底下屏幕滑动。长按住它拖动拉角调大小；长按不动一会儿进入移动，
+    // 再拖动就是移动整个方块。松手自动保存，平时它只是一个很淡的小点。
+    private fun showCornerButton() {
+        val params = panelParams ?: return
+        if (cornerButtonView == null) {
+            val btn = android.widget.ImageView(this).apply {
+                setImageResource(android.R.drawable.ic_menu_crop)
+                background = androidx.core.content.ContextCompat.getDrawable(
+                    this@FloatService, R.drawable.bg_ball)
+                alpha = 0.35f
+                val pad = dp(7)
+                setPadding(pad, pad, pad, pad)
+                contentDescription = "长按拖动拉角调大小"
+            }
+            cornerButtonView = btn
+            cornerButtonParams = WindowManager.LayoutParams(
+                dp(28), dp(28), overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            bindCornerButton(btn)
+        }
+        updateCornerButtonPosition()
+        if (cornerButtonView?.parent == null) {
+            runCatching { wm.addView(cornerButtonView, cornerButtonParams) }
+        }
+    }
+
+    private fun updateCornerButtonPosition() {
+        val params = panelParams ?: return
+        val bp = cornerButtonParams ?: return
+        bp.x = params.x + params.width - dp(28)
+        bp.y = params.y + params.height - dp(28)
+        if (cornerButtonView?.parent != null) {
+            runCatching { wm.updateViewLayout(cornerButtonView, bp) }
+        }
+    }
+
+    private fun bindCornerButton(btn: View) {
+        var downRawX = 0f; var downRawY = 0f
+        var startSize = 0; var startX = 0; var startY = 0
+        var mode = 0 // 0=还没长按 1=拉角调大小 2=移动方块
+        var moved = false
+        val hint = { panelView?.findViewById<TextView>(R.id.txt_gesture_hint) }
+        fun showHint(text: String) {
+            val h = hint() ?: return
+            h.text = text
+            h.visibility = View.VISIBLE
+            h.postDelayed({ h.visibility = View.GONE }, 900)
+        }
+        val enterResize = Runnable {
+            if (mode == 0) {
+                mode = 1
+                btn.alpha = 0.9f
+                val dm = resources.displayMetrics
+                showHint("拉动调大小 ${((panelParams?.width ?: 0) * 100 / dm.widthPixels)}%")
+            }
+        }
+        val enterMove = Runnable {
+            if (mode == 1 && !moved) {
+                mode = 2
+                showHint("移动方块，拖到想要的位置松手")
+            }
+        }
+        btn.setOnTouchListener { _, event ->
+            val params = panelParams ?: return@setOnTouchListener true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX; downRawY = event.rawY
+                    startSize = params.width; startX = params.x; startY = params.y
+                    mode = 0; moved = false
+                    btn.postDelayed(enterResize, 350)
+                    btn.postDelayed(enterMove, 900)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (abs(dx) > 12f || abs(dy) > 12f) moved = true
+                    if (mode == 1 && moved) {
+                        btn.removeCallbacks(enterMove)
+                        val dm = resources.displayMetrics
+                        val bottom = dm.heightPixels - navBarHeight()
+                        val maxSize = minOf(dm.widthPixels - params.x, bottom - params.y)
+                            .coerceAtLeast(dp(120))
+                        val newSize = (startSize + ((dx + dy) / 2f).toInt())
+                            .coerceIn(dp(120), maxSize)
+                        params.width = newSize; params.height = newSize
+                        runCatching { wm.updateViewLayout(panelView, params) }
+                        updateCornerButtonPosition()
+                        showHint("方块大小 ${newSize * 100 / dm.widthPixels}%")
+                    } else if (mode == 2) {
+                        val dm = resources.displayMetrics
+                        val top = statusBarHeight()
+                        val bottom = dm.heightPixels - navBarHeight()
+                        val maxX = (dm.widthPixels - params.width).coerceAtLeast(0)
+                        val maxY = (bottom - params.height).coerceAtLeast(top)
+                        params.x = (startX + dx.toInt()).coerceIn(0, maxX)
+                        params.y = (startY + dy.toInt()).coerceIn(top, maxY)
+                        runCatching { wm.updateViewLayout(panelView, params) }
+                        updateCornerButtonPosition()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    btn.removeCallbacks(enterResize)
+                    btn.removeCallbacks(enterMove)
+                    btn.alpha = 0.35f
+                    if (mode == 0 && event.actionMasked == MotionEvent.ACTION_UP) {
+                        showHint("长按住右下角小按钮拖动拉角调大小")
+                    } else if (mode != 0) {
+                        savePanelBounds(this@FloatService, params.width, params.x, params.y)
+                        applyContentSettings()
+                    }
+                    mode = 0
+                }
+            }
+            true
         }
     }
 
@@ -488,84 +615,10 @@ class FloatService : Service() {
             )
         )
 
-        // v1.8：悬浮窗里只留方块。拖方块本身移动，拉方块右下角放大缩小，
-        // 透明度在打开 App 的主界面里调，不在悬浮窗里调
-        // 方块占满整个窗口，大小就是窗口大小，所以内容缩放固定 100%
+        // v1.9：方块本身不吃触摸，滑动直接穿过去，不影响底下屏幕滑动。
+        // 只有右下角里面那个很小的隐藏按钮吃触摸（单独的小窗口，见 showCornerButton），
+        // 长按它拉角调大小，长按不动进入移动。透明度在主界面里调。
         saveContentScale(this, 100)
-        val hint = view.findViewById<TextView>(R.id.txt_gesture_hint)
-        val hideHint = Runnable { hint.visibility = View.GONE }
-        fun showHint(text: String) {
-            hint.text = text
-            hint.visibility = View.VISIBLE
-            hint.removeCallbacks(hideHint)
-            hint.postDelayed(hideHint, 900)
-        }
-        // 拖方块本身就能在屏幕上移动整个方块，松手自动保存位置
-        var squareMoved = false
-        var squareDownRawX = 0f; var squareDownRawY = 0f
-        var squareOriginX = 0; var squareOriginY = 0
-        val tapCatcher = view.findViewById<View>(R.id.tap_catcher)
-        tapCatcher.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    squareDownRawX = event.rawX; squareDownRawY = event.rawY
-                    squareOriginX = params.x; squareOriginY = params.y
-                    squareMoved = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - squareDownRawX
-                    val dy = event.rawY - squareDownRawY
-                    if (!squareMoved && (abs(dx) > 12f || abs(dy) > 12f)) squareMoved = true
-                    if (squareMoved) {
-                        val dm = resources.displayMetrics
-                        val top = statusBarHeight()
-                        val bottom = dm.heightPixels - navBarHeight()
-                        val maxX = (dm.widthPixels - params.width).coerceAtLeast(0)
-                        val maxY = (bottom - params.height).coerceAtLeast(top)
-                        params.x = (squareOriginX + dx.toInt()).coerceIn(0, maxX)
-                        params.y = (squareOriginY + dy.toInt()).coerceIn(top, maxY)
-                        runCatching { wm.updateViewLayout(view, params) }
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (squareMoved) savePanelBounds(this@FloatService, params.width, params.x, params.y)
-                }
-            }
-            true
-        }
-        // 拉方块右下角：往外拉变大，往里推变小，方块保持正方形，松手自动保存大小
-        val cornerHandle = view.findViewById<View>(R.id.corner_handle)
-        adjustBarView = cornerHandle
-        var cornerDownRawX = 0f; var cornerDownRawY = 0f; var cornerStartSize = 0
-        cornerHandle.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    cornerDownRawX = event.rawX; cornerDownRawY = event.rawY
-                    cornerStartSize = params.width
-                    cornerHandle.alpha = 1f
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - cornerDownRawX
-                    val dy = event.rawY - cornerDownRawY
-                    val delta = ((dx + dy) / 2f).toInt()
-                    val dm = resources.displayMetrics
-                    val top = statusBarHeight()
-                    val bottom = dm.heightPixels - navBarHeight()
-                    val maxSize = minOf(dm.widthPixels - params.x, bottom - params.y)
-                        .coerceAtLeast(dp(120))
-                    val newSize = (cornerStartSize + delta).coerceIn(dp(120), maxSize)
-                    params.width = newSize; params.height = newSize
-                    runCatching { wm.updateViewLayout(view, params) }
-                    showHint("方块大小 ${newSize * 100 / dm.widthPixels}%")
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    cornerHandle.alpha = 0.6f
-                    savePanelBounds(this@FloatService, params.width, params.x, params.y)
-                    applyContentSettings()
-                }
-            }
-            true
-        }
         applyContentSettings()
 
         return view
@@ -576,6 +629,7 @@ class FloatService : Service() {
         panelAnimator?.cancel()
         isMaximized = false
         savedPanelBounds = null
+        cornerButtonView?.let { runCatching { wm.removeView(it) } }
         panelView?.let { runCatching { wm.removeView(it) } }
         stopSelf()
     }
