@@ -366,6 +366,7 @@ class FloatService : Service() {
         if (panelView?.parent == null) {
             wm.addView(panelView, panelParams)
         }
+        clampPanelToScreen()
         showCornerButton()
     }
 
@@ -397,6 +398,27 @@ class FloatService : Service() {
         if (cornerButtonView?.parent == null) {
             runCatching { wm.addView(cornerButtonView, cornerButtonParams) }
         }
+    }
+
+    // 按方块本身把位置夹回当前屏幕内：横屏/竖屏切换后方块也不会跑到屏幕外够不着
+    private fun clampPanelToScreen() {
+        val params = panelParams ?: return
+        val dm = resources.displayMetrics
+        val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
+        val offX = (params.width - squarePx) / 2
+        val offY = (params.height - squarePx) / 2
+        params.x = params.x.coerceIn(-offX, (dm.widthPixels - squarePx - offX).coerceAtLeast(-offX))
+        params.y = params.y.coerceIn(-offY, (dm.heightPixels - squarePx - offY).coerceAtLeast(-offY))
+        if (panelView?.parent != null) {
+            runCatching { wm.updateViewLayout(panelView, params) }
+        }
+        updateCornerButtonPosition()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // 手机横过来打游戏时，方块重新夹回横屏范围内，左上角也能随便移动
+        clampPanelToScreen()
     }
 
     fun reloadRoom() {
