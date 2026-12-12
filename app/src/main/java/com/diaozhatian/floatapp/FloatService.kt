@@ -440,7 +440,7 @@ class FloatService : Service() {
         var startSize = 0; var startX = 0; var startY = 0
         var mode = 0 // 0=还没长按 1=拉角调大小 2=移动方块
         var moved = false
-        val hint = { panelView?.findViewById<TextView>(R.id.txt_gesture_hint) }
+        val hint = { null as TextView? }
         fun showHint(text: String) {
             val h = hint() ?: return
             h.text = text
@@ -587,7 +587,7 @@ class FloatService : Service() {
         val view = LayoutInflater.from(this).inflate(R.layout.float_panel, null)
         webContainer = view.findViewById<FrameLayout>(R.id.web_container)
         val webContainerView = webContainer!!
-        progressBar = view.findViewById(R.id.progress)
+        progressBar = null
 
         if (webView == null) {
             val startUrl = roomUrl(this)
