@@ -382,10 +382,9 @@ class FloatService : Service() {
             }
             cornerButtonView = btn
             cornerButtonParams = WindowManager.LayoutParams(
-                dp(20), dp(20), overlayType(),
-                // 方块本身不能直接拖、不吃触摸，移动和缩放只靠右下角小键
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                dp(36), dp(36), overlayType(),
+                // 小键必须吃触摸：点一下显现，长按拖动/缩放
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START }
             bindCornerButton(btn)
@@ -430,8 +429,8 @@ class FloatService : Service() {
         val bp = cornerButtonParams ?: return
         // 方块在窗口正中间，大小是窗口短边的 content_scale%，按钮贴在方块右下角里面
         val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
-        bp.x = params.x + (params.width + squarePx) / 2 - dp(20)
-        bp.y = params.y + (params.height + squarePx) / 2 - dp(20)
+        bp.x = params.x + (params.width + squarePx) / 2 - dp(36)
+        bp.y = params.y + (params.height + squarePx) / 2 - dp(36)
         if (cornerButtonView?.parent != null) {
             runCatching { wm.updateViewLayout(cornerButtonView, bp) }
         }
