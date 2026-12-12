@@ -346,7 +346,8 @@ class FloatService : Service() {
                 setImageResource(android.R.drawable.ic_menu_crop)
                 background = androidx.core.content.ContextCompat.getDrawable(
                     this@FloatService, R.drawable.bg_ball)
-                alpha = 0.35f
+                // 平时完全隐藏（看不见但能点），点一下右下角才显现，3秒没操作自动藏回去
+                alpha = 0f
                 val pad = dp(7)
                 setPadding(pad, pad, pad, pad)
                 contentDescription = "长按拖动拉角调大小"
@@ -401,6 +402,13 @@ class FloatService : Service() {
                 showHint("移动方块，拖到想要的位置松手")
             }
         }
+        val hideButton = Runnable { if (mode == 0) btn.alpha = 0f }
+        fun showButtonFor3s() {
+            btn.alpha = 0.9f
+            btn.removeCallbacks(hideButton)
+            btn.postDelayed(hideButton, 3000)
+        }
+        var revealOnlyTouch = false
         btn.setOnTouchListener { _, event ->
             val params = panelParams ?: return@setOnTouchListener true
             when (event.actionMasked) {
@@ -408,8 +416,12 @@ class FloatService : Service() {
                     downRawX = event.rawX; downRawY = event.rawY
                     startSize = params.width; startX = params.x; startY = params.y
                     mode = 0; moved = false
-                    btn.postDelayed(enterResize, 350)
-                    btn.postDelayed(enterMove, 900)
+                    revealOnlyTouch = btn.alpha == 0f
+                    showButtonFor3s()
+                    if (!revealOnlyTouch) {
+                        btn.postDelayed(enterResize, 350)
+                        btn.postDelayed(enterMove, 900)
+                    }
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downRawX
@@ -442,13 +454,14 @@ class FloatService : Service() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     btn.removeCallbacks(enterResize)
                     btn.removeCallbacks(enterMove)
-                    btn.alpha = 0.35f
-                    if (mode == 0 && event.actionMasked == MotionEvent.ACTION_UP) {
+                    if (mode == 0 && !revealOnlyTouch && event.actionMasked == MotionEvent.ACTION_UP) {
                         showHint("长按住右下角小按钮拖动拉角调大小")
                     } else if (mode != 0) {
                         savePanelBounds(this@FloatService, params.width, params.x, params.y)
                         applyContentSettings()
                     }
+                    // 3秒没有操作自动不显现
+                    showButtonFor3s()
                     mode = 0
                 }
             }
