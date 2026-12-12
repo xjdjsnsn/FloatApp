@@ -102,12 +102,12 @@ class FloatService : Service() {
 
         fun getContentAlpha(context: Context): Int {
             return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(KEY_CONTENT_ALPHA, 100).coerceIn(30, 100)
+                .getInt(KEY_CONTENT_ALPHA, 100).coerceIn(20, 100)
         }
 
         fun saveContentAlpha(context: Context, alpha: Int) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putInt(KEY_CONTENT_ALPHA, alpha.coerceIn(30, 100)).apply()
+                .edit().putInt(KEY_CONTENT_ALPHA, alpha.coerceIn(20, 100)).apply()
         }
 
         fun getRoom(context: Context): String {
@@ -347,13 +347,13 @@ class FloatService : Service() {
                     this@FloatService, R.drawable.bg_ball)
                 // 平时完全隐藏（看不见但能点），点一下右下角才显现，3秒没操作自动藏回去
                 alpha = 0f
-                val pad = dp(7)
+                val pad = dp(5)
                 setPadding(pad, pad, pad, pad)
                 contentDescription = "长按拖动拉角调大小"
             }
             cornerButtonView = btn
             cornerButtonParams = WindowManager.LayoutParams(
-                dp(28), dp(28), overlayType(),
+                dp(20), dp(20), overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START }
@@ -365,13 +365,17 @@ class FloatService : Service() {
         }
     }
 
-    private fun updateCornerButtonPosition() {
+    fun reloadRoom() {
+        webView?.loadUrl(roomUrl(this))
+    }
+
+    fun updateCornerButtonPosition() {
         val params = panelParams ?: return
         val bp = cornerButtonParams ?: return
         // 方块在窗口正中间，大小是窗口短边的 content_scale%，按钮贴在方块右下角里面
         val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
-        bp.x = params.x + (params.width + squarePx) / 2 - dp(28)
-        bp.y = params.y + (params.height + squarePx) / 2 - dp(28)
+        bp.x = params.x + (params.width + squarePx) / 2 - dp(20)
+        bp.y = params.y + (params.height + squarePx) / 2 - dp(20)
         if (cornerButtonView?.parent != null) {
             runCatching { wm.updateViewLayout(cornerButtonView, bp) }
         }
@@ -392,7 +396,7 @@ class FloatService : Service() {
         val enterResize = Runnable {
             if (mode == 0) {
                 mode = 1
-                btn.alpha = 0.9f
+                btn.alpha = 0.45f
                 showHint("拉动调大小 ${getContentScale(this@FloatService)}%")
             }
         }
@@ -400,7 +404,7 @@ class FloatService : Service() {
         val enterMove = Runnable { }
         val hideButton = Runnable { if (mode == 0) btn.alpha = 0f }
         fun showButtonFor3s() {
-            btn.alpha = 0.9f
+            btn.alpha = 0.45f
             btn.removeCallbacks(hideButton)
             btn.postDelayed(hideButton, 3000)
         }
@@ -426,7 +430,7 @@ class FloatService : Service() {
                         // 直接拖就是随意移动整个方块
                         mode = 2
                         btn.removeCallbacks(enterResize)
-                        btn.alpha = 0.9f
+                        btn.alpha = 0.45f
                     }
                     if (mode == 1 && moved) {
                         // 拉角只调方块比例，窗口不动，整个画面等比例放大缩小，不裁掉
@@ -471,7 +475,7 @@ class FloatService : Service() {
     // 只调悬浮窗里面的那个正方形地图，不动外面窗口本身
     // 方块大小 10%-100%：100% 时方块占满悬浮窗，50% 时只有一半大，方块里面的内容
     // 也跟着一起缩放（transform scale + zoom），不是只缩外框、里面内容不变；
-    // 方块透明度 30%-100%：透明度也是下在方块本身上的，里面的内容跟着一起变透明，
+    // 方块透明度 20%-100%：透明度也是下在方块本身上的，里面的内容跟着一起变透明，
     // 方块外面的底和它父级的底都改成透明，不然半透明时周围还是白的。
     // 找方块的方法：先找最大的正方形 canvas（地图一般是 canvas 画的），没有就找
     // id/class 带 map 的元素，再没有就找最大的正方形 img/svg。地图是 WebSocket 连上、
