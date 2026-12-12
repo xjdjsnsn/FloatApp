@@ -142,7 +142,11 @@ class MainActivity : AppCompatActivity() {
                             }
                         }, delay)
                     }
-                    // 预览直接显示网站整页内容，不做只显示方块的处理
+                    // 预览只显示地图方块，下面“请输入房间号”那段去掉；
+                    // 点 App“进入房间”已经同步自动填号点网站“提交”
+                    handler.postDelayed({
+                        view?.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
+                    }, 1200)
                     checkEffective(0)
                 }
             }
