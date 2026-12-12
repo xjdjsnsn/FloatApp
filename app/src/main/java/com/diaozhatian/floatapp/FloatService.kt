@@ -380,8 +380,8 @@ class FloatService : Service() {
                 setImageResource(android.R.drawable.ic_menu_crop)
                 background = androidx.core.content.ContextCompat.getDrawable(
                     this@FloatService, R.drawable.bg_ball)
-                // 平时完全隐藏（看不见但能点），点一下右下角才显现，3秒没操作自动藏回去
-                alpha = 0f
+                // 放大缩小键固定在方块右下角，一直显现，不自动隐藏
+                alpha = 0.45f
                 val pad = dp(5)
                 setPadding(pad, pad, pad, pad)
                 contentDescription = "长按拖动拉角调大小"
@@ -404,6 +404,10 @@ class FloatService : Service() {
     private fun clampPanelToScreen() {
         val params = panelParams ?: return
         val dm = resources.displayMetrics
+        // 横竖屏切换时窗口尺寸跟着当前屏幕走，不然横屏时窗口比屏幕还高、
+        // 右下角放大缩小键跑到屏幕外，横屏就调不了
+        params.width = (dm.widthPixels * 0.85).toInt()
+        params.height = (dm.heightPixels * 0.75).toInt().coerceAtLeast(dp(MIN_PANEL_H_DP))
         val squarePx = minOf(params.width, params.height) * getContentScale(this) / 100
         val offX = (params.width - squarePx) / 2
         val offY = (params.height - squarePx) / 2
@@ -458,11 +462,10 @@ class FloatService : Service() {
         }
         // 随意拖动：按钮显现后直接拖就是移动方块；长按住不动再拖才是拉角调大小
         val enterMove = Runnable { }
-        val hideButton = Runnable { if (mode == 0) btn.alpha = 0f }
+        val hideButton = Runnable { }
         fun showButtonFor3s() {
+            // 固定显现，不自动隐藏
             btn.alpha = 0.45f
-            btn.removeCallbacks(hideButton)
-            btn.postDelayed(hideButton, 3000)
         }
         var revealOnlyTouch = false
         btn.setOnTouchListener { _, event ->
