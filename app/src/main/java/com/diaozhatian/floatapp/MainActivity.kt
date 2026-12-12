@@ -268,6 +268,7 @@ class MainActivity : AppCompatActivity() {
                     val scale = (p + 10).coerceIn(10, 100)
                     FloatService.saveContentScale(this@MainActivity, scale)
                     scaleValue.text = "$scale%"
+                    updatePreviewSize(scale)
                     FloatService.instance?.applyContentSettings()
                     FloatService.instance?.updateCornerButtonPosition()
                 }
@@ -405,6 +406,17 @@ class MainActivity : AppCompatActivity() {
         FloatService.instance?.onAppBackground()
     }
 
+
+    // 接入网站后的预览画面也能调节大小：跟方块大小滑条同步，等比例缩放
+    private fun updatePreviewSize(scale: Int) {
+        if (!::previewWeb.isInitialized) return
+        val size = (resources.displayMetrics.widthPixels *
+            (0.15f + 0.43f * scale / 100f)).toInt()
+        previewWeb.layoutParams = LinearLayout.LayoutParams(size, size).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(10)
+        }
+    }
 
     private fun loadPreview() {
         roomEffective = false
