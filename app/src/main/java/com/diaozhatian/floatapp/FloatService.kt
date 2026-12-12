@@ -396,12 +396,8 @@ class FloatService : Service() {
                 showHint("拉动调大小 ${((panelParams?.width ?: 0) * 100 / dm.widthPixels)}%")
             }
         }
-        val enterMove = Runnable {
-            if (mode == 1 && !moved) {
-                mode = 2
-                showHint("移动方块，拖到想要的位置松手")
-            }
-        }
+        // 随意拖动：按钮显现后直接拖就是移动方块；长按住不动再拖才是拉角调大小
+        val enterMove = Runnable { }
         val hideButton = Runnable { if (mode == 0) btn.alpha = 0f }
         fun showButtonFor3s() {
             btn.alpha = 0.9f
@@ -420,13 +416,18 @@ class FloatService : Service() {
                     showButtonFor3s()
                     if (!revealOnlyTouch) {
                         btn.postDelayed(enterResize, 350)
-                        btn.postDelayed(enterMove, 900)
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
                     if (abs(dx) > 12f || abs(dy) > 12f) moved = true
+                    if (mode == 0 && moved && !revealOnlyTouch) {
+                        // 直接拖就是随意移动整个方块
+                        mode = 2
+                        btn.removeCallbacks(enterResize)
+                        btn.alpha = 0.9f
+                    }
                     if (mode == 1 && moved) {
                         btn.removeCallbacks(enterMove)
                         val dm = resources.displayMetrics
@@ -455,7 +456,7 @@ class FloatService : Service() {
                     btn.removeCallbacks(enterResize)
                     btn.removeCallbacks(enterMove)
                     if (mode == 0 && !revealOnlyTouch && event.actionMasked == MotionEvent.ACTION_UP) {
-                        showHint("长按住右下角小按钮拖动拉角调大小")
+                        showHint("直接拖移动方块，长按住拖拉角调大小")
                     } else if (mode != 0) {
                         savePanelBounds(this@FloatService, params.width, params.x, params.y)
                         applyContentSettings()
