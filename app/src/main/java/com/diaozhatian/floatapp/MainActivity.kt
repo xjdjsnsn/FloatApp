@@ -144,9 +144,12 @@ class MainActivity : AppCompatActivity() {
                     }
                     // 预览只显示地图方块，下面“请输入房间号”那段去掉；
                     // 点 App“进入房间”已经同步自动填号点网站“提交”
-                    handler.postDelayed({
-                        view?.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
-                    }, 1200)
+                    // 预览只显示方块地图，反复隔离确保下面房间号那段不出现
+                    listOf(800L, 1800L, 3200L, 5500L).forEach { delay ->
+                        handler.postDelayed({
+                            view?.evaluateJavascript(FloatService.isolateMapJs(100, 100), null)
+                        }, delay)
+                    }
                     checkEffective(0)
                 }
             }
