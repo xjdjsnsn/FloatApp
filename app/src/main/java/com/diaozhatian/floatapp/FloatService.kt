@@ -345,7 +345,9 @@ class FloatService : Service() {
             val savedX = getPanelX(this); val savedY = getPanelY(this)
             panelParams = WindowManager.LayoutParams(
                 w, h, overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                // 方块本身不能直接拖、不吃触摸，移动和缩放只靠右下角小键
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -381,7 +383,9 @@ class FloatService : Service() {
             cornerButtonView = btn
             cornerButtonParams = WindowManager.LayoutParams(
                 dp(20), dp(20), overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                // 方块本身不能直接拖、不吃触摸，移动和缩放只靠右下角小键
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.START }
             bindCornerButton(btn)
@@ -658,8 +662,6 @@ class FloatService : Service() {
             )
         )
 
-        // 拖方块本身任意位置就能移动；拖右下角就是拉角放大缩小
-        addDragLayer(view as FrameLayout)
         applyContentSettings()
 
         return view
