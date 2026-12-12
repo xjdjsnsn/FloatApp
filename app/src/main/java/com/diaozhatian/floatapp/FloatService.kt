@@ -227,6 +227,8 @@ class FloatService : Service() {
     private var panelAnimator: ValueAnimator? = null
 
     private var cornerButtonView: View? = null
+    private var moveButtonView: View? = null
+    private var moveButtonParams: WindowManager.LayoutParams? = null
     private var cornerButtonParams: WindowManager.LayoutParams? = null
     private var menuMask: View? = null
     private var menuView: View? = null
@@ -265,6 +267,7 @@ class FloatService : Service() {
         hideMenu()
         ballView?.let { runCatching { wm.removeView(it) } }
         cornerButtonView?.let { runCatching { wm.removeView(it) } }
+        moveButtonView?.let { runCatching { wm.removeView(it) } }
         panelView?.let { runCatching { wm.removeView(it) } }
         webView?.apply { stopLoading(); destroy() }
         webView = null; ballView = null; panelView = null; progressBar = null
@@ -393,9 +396,79 @@ class FloatService : Service() {
             ).apply { gravity = Gravity.TOP or Gravity.START }
             bindCornerButton(btn)
         }
+        if (moveButtonView == null) {
+            // 拖动键：圆形，和右下角方形的大小键形状不一样，两个都小一点
+            val mb = android.widget.TextView(this).apply {
+                text = "✥"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(android.graphics.Color.WHITE)
+                background = roundedBgLocal("#66000000", 99)
+                alpha = 0f
+                contentDescription = "拖动小地图"
+            }
+            moveButtonView = mb
+            moveButtonParams = WindowManager.LayoutParams(
+                dp(28), dp(28), overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            bindMoveButton(mb)
+        }
+        // 大小键改小一点、方形
+        cornerButtonParams?.width = dp(28); cornerButtonParams?.height = dp(28)
         updateCornerButtonPosition()
         if (cornerButtonView?.parent == null) {
             runCatching { wm.addView(cornerButtonView, cornerButtonParams) }
+        }
+        if (moveButtonView?.parent == null) {
+            runCatching { wm.addView(moveButtonView, moveButtonParams) }
+        }
+    }
+
+    private fun roundedBgLocal(color: String, radiusDp: Int): android.graphics.drawable.GradientDrawable {
+        return android.graphics.drawable.GradientDrawable().apply {
+            setColor(android.graphics.Color.parseColor(color))
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+    }
+
+    // 拖动键：直接拖移动小地图，点一下两个键一起显现，3秒没操作一起隐藏
+    private fun bindMoveButton(btn: View) {
+        var downRawX = 0f; var downRawY = 0f; var startX = 0; var startY = 0
+        var revealOnly = false
+        val hideBoth = Runnable {
+            btn.alpha = 0f; cornerButtonView?.alpha = 0f
+        }
+        fun showBoth() {
+            btn.alpha = 0.85f; cornerButtonView?.alpha = 0.45f
+            btn.removeCallbacks(hideBoth); btn.postDelayed(hideBoth, 3000)
+        }
+        btn.setOnTouchListener { _, event ->
+            val params = panelParams ?: return@setOnTouchListener true
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX; downRawY = event.rawY
+                    startX = params.x; startY = params.y
+                    revealOnly = btn.alpha == 0f
+                    showBoth()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!revealOnly) {
+                        params.x = (startX + (event.rawX - downRawX).toInt())
+                            .coerceIn(0, (screenW() - params.width).coerceAtLeast(0))
+                        params.y = (startY + (event.rawY - downRawY).toInt())
+                            .coerceIn(0, (screenH() - params.height).coerceAtLeast(0))
+                        runCatching { wm.updateViewLayout(panelView, params) }
+                        updateCornerButtonPosition()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    savePanelBounds(this@FloatService, params.width, params.x, params.y)
+                    showBoth()
+                }
+            }
+            true
         }
     }
 
@@ -432,10 +505,17 @@ class FloatService : Service() {
         val params = panelParams ?: return
         val bp = cornerButtonParams ?: return
         // 方块在窗口正中间，大小是窗口短边的 content_scale%，按钮贴在方块右下角里面
-        bp.x = params.x + params.width - dp(36)
-        bp.y = params.y + params.height - dp(36)
+        bp.x = params.x + params.width - dp(28)
+        bp.y = params.y + params.height - dp(28)
         if (cornerButtonView?.parent != null) {
             runCatching { wm.updateViewLayout(cornerButtonView, bp) }
+        }
+        moveButtonParams?.let { mp ->
+            mp.x = params.x + params.width - dp(28) - dp(30)
+            mp.y = params.y + params.height - dp(28)
+            if (moveButtonView?.parent != null) {
+                runCatching { wm.updateViewLayout(moveButtonView, mp) }
+            }
         }
     }
 
@@ -460,9 +540,11 @@ class FloatService : Service() {
             }
         }
         val enterMove = Runnable { }
-        val hideButton = Runnable { if (mode == 0) btn.alpha = 0f }
+        val hideButton = Runnable {
+            if (mode == 0) { btn.alpha = 0f; moveButtonView?.alpha = 0f }
+        }
         fun showButtonFor3s() {
-            btn.alpha = 0.45f
+            btn.alpha = 0.45f; moveButtonView?.alpha = 0.85f
             btn.removeCallbacks(hideButton)
             btn.postDelayed(hideButton, 3000)
         }
@@ -485,8 +567,8 @@ class FloatService : Service() {
                     val dy = event.rawY - downRawY
                     if (abs(dx) > 12f || abs(dy) > 12f) moved = true
                     if (mode == 0 && moved && !revealOnlyTouch) {
-                        // 直接拖就是随意移动整个方块
-                        mode = 2
+                        // 大小键直接拖就是拉大拉小，移动用旁边圆形拖动键
+                        mode = 1
                         btn.removeCallbacks(enterResize)
                         btn.alpha = 0.45f
                     }
@@ -680,6 +762,7 @@ class FloatService : Service() {
         isMaximized = false
         savedPanelBounds = null
         cornerButtonView?.let { runCatching { wm.removeView(it) } }
+        moveButtonView?.let { runCatching { wm.removeView(it) } }
         panelView?.let { runCatching { wm.removeView(it) } }
         stopSelf()
     }
