@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.8：悬浮窗里只留那个正方形。拖方块本身移动，拉方块右下角放大缩小，
-     透明度不在悬浮窗里调，在打开 App 的主界面里调 -->
+<!-- v1.9：悬浮窗里只留那个正方形，方块本身不吃触摸，滑动穿过去不影响底下屏幕。
+     右下角里面那个很小的隐藏按钮是单独的小窗口，不在这个布局里 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/panel_root"
     android:layout_width="match_parent"
@@ -23,26 +23,7 @@
         android:visibility="gone"
         android:progressDrawable="@drawable/progress_bar" />
 
-    <!-- 盖在方块上的一层透明层：拖它移动整个方块 -->
-    <View
-        android:id="@+id/tap_catcher"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@android:color/transparent" />
-
-    <!-- 方块右下角的拉角：按住它往外拉方块变大，往里推方块变小 -->
-    <ImageView
-        android:id="@+id/corner_handle"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:layout_gravity="bottom|end"
-        android:alpha="0.6"
-        android:background="@drawable/bg_ball"
-        android:padding="7dp"
-        android:src="@android:drawable/ic_menu_crop"
-        android:contentDescription="拉右下角，放大缩小方块" />
-
-    <!-- 大小提示：拉角调大小时才在方块上方闪一下，平时不显示 -->
+    <!-- 大小提示：长按右下角小按钮拉角调大小时才在方块上方闪一下，平时不显示 -->
     <TextView
         android:id="@+id/txt_gesture_hint"
         android:layout_width="wrap_content"
