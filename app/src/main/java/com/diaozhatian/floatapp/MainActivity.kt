@@ -266,7 +266,7 @@ class MainActivity : AppCompatActivity() {
                     val scale = (p + 10).coerceIn(10, 100)
                     FloatService.saveContentScale(this@MainActivity, scale)
                     scaleValue.text = "$scale%"
-                    updatePreviewSize(scale)
+                    // 大小/透明度只改悬浮窗，效果预览不用跟着变
                     FloatService.instance?.applyContentSettings()
                     FloatService.instance?.updateCornerButtonPosition()
                 }
